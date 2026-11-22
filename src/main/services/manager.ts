@@ -1321,6 +1321,11 @@ export class DeviceManager {
       }
     }
     const shots: Screenshot[] = [];
+    // Choose recent captures before decoding thumbnails; directory order puts old dates first.
+    files.sort((a, b) =>
+      (byId.get(b.id)?.createdAt ?? b.stat.mtimeMs) -
+      (byId.get(a.id)?.createdAt ?? a.stat.mtimeMs),
+    );
     for (const file of files.slice(0, 160)) {
       const meta = byId.get(file.id) ?? {
         id: file.id,
