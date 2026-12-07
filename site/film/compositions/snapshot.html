@@ -1,0 +1,67 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; background: #050506; font-family: Inter, sans-serif; color: #f2f2f2; }
+    #s-phone { position: absolute; left: 240px; top: 90px; width: 415px; height: 900px; border-radius: 44px; overflow: hidden; box-shadow: 0 0 0 12px #1b1d21; background: #000; }
+    #s-phone img { width: 100%; height: 100%; display: block; }
+    .s-tag { position: absolute; transform: translate(-50%, -50%); }
+    .s-tag span { display: block; padding: 2px 8px; border-radius: 10px; background: #f2f2f2; color: #050506; font-family: "JetBrains Mono", monospace; font-size: 28px; font-weight: 700; line-height: 1.15; white-space: nowrap; }
+    #s-tag-e12 span { background: #b8f5d0; }
+    #s-head { position: absolute; left: 780px; top: 100px; width: 1000px; font-size: 72px; font-weight: 900; letter-spacing: -0.035em; line-height: 1.04; }
+    #s-head b { color: #b8f5d0; font-weight: 900; }
+    #s-code { position: absolute; left: 780px; top: 350px; width: 1000px; font-family: "JetBrains Mono", monospace; font-size: 28px; font-weight: 500; line-height: 52px; }
+    #s-call { color: #b8f5d0; font-size: 30px; }
+    #s-count { color: #8a8d92; }
+    .s-row { white-space: pre; padding-left: 12px; border-radius: 8px; }
+    .s-ref { color: #f2f2f2; font-weight: 700; }
+    .s-dim { color: #8a8d92; }
+    #s-row-e12 { position: relative; }
+    #s-mark { position: absolute; left: 0; top: 0; width: 100%; height: 52px; border-radius: 8px; background: rgba(184,245,208,0.16); box-shadow: inset 4px 0 0 #b8f5d0; }
+    #s-foot { position: absolute; left: 780px; top: 860px; width: 1000px; font-size: 36px; font-weight: 700; color: #a3a6ab; }
+  </style>
+  <div id="root" data-composition-id="snapshot" data-width="1920" data-height="1080">
+    <div id="s-phone" data-layout-allow-overflow>
+      <img src="assets/phone-calc.jpg" alt="" />
+      <div class="s-tag" id="s-tag-e9" style="left:15.9%;top:49.5%"><span>@e9</span></div>
+      <div class="s-tag" id="s-tag-e8" style="left:15.9%;top:79%"><span>@e8</span></div>
+      <div class="s-tag" id="s-tag-e16" style="left:38.6%;top:79%"><span>@e16</span></div>
+      <div class="s-tag" id="s-tag-e12" style="left:84.1%;top:59.3%"><span>@e12</span></div>
+      <div class="s-tag" id="s-tag-e7" style="left:15.9%;top:69.2%"><span>@e7</span></div>
+      <div class="s-tag" id="s-tag-e21" style="left:84.1%;top:88.8%"><span>@e21</span></div>
+      <div class="s-tag" id="s-tag-e4" style="left:86%;top:22.7%"><span>@e4</span></div>
+    </div>
+    <div id="s-head">It reads the screen<br />as <b>named elements</b>.</div>
+    <div id="s-code" data-layout-allow-overlap>
+      <div id="s-call">› phone_snapshot()</div>
+      <div id="s-count">  24 elements · real output</div>
+      <div class="s-row" id="s-row-e9"><span class="s-ref">@e9 </span>  Button "C"   <span class="s-dim">calc_keypad_btn_clear</span></div>
+      <div class="s-row" id="s-row-e8"><span class="s-ref">@e8 </span>  Button "1"   <span class="s-dim">calc_keypad_btn_01</span></div>
+      <div class="s-row" id="s-row-e16"><span class="s-ref">@e16</span>  Button "2"   <span class="s-dim">calc_keypad_btn_02</span></div>
+      <div class="s-row" id="s-row-e12"><div id="s-mark"></div><span class="s-ref">@e12</span>  Button "×"   <span class="s-dim">calc_keypad_btn_mul</span></div>
+      <div class="s-row" id="s-row-e7"><span class="s-ref">@e7 </span>  Button "4"   <span class="s-dim">calc_keypad_btn_04</span></div>
+      <div class="s-row" id="s-row-e21"><span class="s-ref">@e21</span>  Button "="   <span class="s-dim">calc_keypad_btn_equal</span></div>
+      <div class="s-row" id="s-row-e4"><span class="s-ref">@e4 </span>  EditText      <span class="s-dim">calc_edt_formula</span></div>
+    </div>
+    <div id="s-foot">A ref, a label and an id for every button. No guessing.</div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const rows = ["e9", "e8", "e16", "e12", "e7", "e21", "e4"];
+    tl.fromTo("#s-phone", { x: -140, opacity: 0 }, { x: 0, opacity: 1, duration: 0.8, ease: "expo.out" }, 0.05);
+    tl.fromTo("#s-head", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.8, ease: "power3.inOut" }, 0.3);
+    tl.fromTo("#s-call", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.6, ease: "steps(18)" }, 1.03);
+    tl.fromTo("#s-count", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 1.7);
+    rows.forEach((id, i) => {
+      tl.fromTo(`#s-row-${id}`, { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.3, ease: "steps(14)" }, 1.95 + i * 0.22);
+      tl.fromTo(`#s-tag-${id} span`, { scale: 0.2, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.32, ease: "back.out(2.2)" }, 4.0 + i * 0.45);
+    });
+    tl.fromTo("#s-mark", { opacity: 0 }, { opacity: 1, duration: 0.4, ease: "power2.out" }, 7.6);
+    tl.fromTo("#s-foot", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.7, ease: "power3.inOut" }, 8.2);
+    // Narrow the attention to the one button the next scene taps.
+    tl.to(rows.filter((id) => id !== "e12").map((id) => `#s-tag-${id} span`), { opacity: 0.35, duration: 0.6, ease: "power2.inOut" }, 10.4);
+    tl.to(rows.filter((id) => id !== "e12").map((id) => `#s-row-${id}`), { opacity: 0.4, duration: 0.6, ease: "power2.inOut" }, 11.2);
+    tl.fromTo("#s-tag-e12 span", { scale: 1 }, { scale: 1.3, duration: 0.5, ease: "back.out(2)" }, 12.3);
+    tl.to(["#s-head", "#s-code", "#s-foot"], { opacity: 0, duration: 0.3, ease: "power2.in" }, 14.8);
+    tl.to(".s-tag span", { opacity: 0, duration: 0.25, ease: "power2.in" }, 14.8);
+    window.__timelines["snapshot"] = tl;
+  </script>
+</template>

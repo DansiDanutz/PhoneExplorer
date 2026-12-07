@@ -5,3 +5,4 @@ film/.hyperframes/
 web/.vercel/
 web/.env*
 film/.thumbnails/
+film/.media/

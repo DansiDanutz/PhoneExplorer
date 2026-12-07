@@ -1,0 +1,64 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; background: #ecedea; font-family: Inter, sans-serif; color: #101214; }
+    #h-chat { position: absolute; left: 170px; top: 150px; width: 820px; }
+    .h-who { font-size: 28px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #6b6f74; }
+    #h-ask { margin-top: 14px; padding: 30px 36px; border-radius: 28px; background: #fff; box-shadow: 0 2px 0 #d6d8d3; font-size: 44px; font-weight: 700; line-height: 1.2; }
+    #h-ask-text { display: inline-block; }
+    #h-reply-wrap { margin-top: 26px; }
+    #h-reply { margin-top: 14px; display: inline-block; padding: 22px 30px; border-radius: 24px; background: #101214; color: #ecedea; font-family: "JetBrains Mono", monospace; font-size: 30px; font-weight: 500; }
+    #h-lines { position: absolute; left: 170px; top: 590px; width: 860px; }
+    .h-line { font-size: 84px; font-weight: 900; letter-spacing: -0.035em; line-height: 1.02; }
+    #h-line-2 { margin-top: 26px; }
+    #h-phone { position: absolute; left: 1250px; top: 90px; width: 415px; height: 900px; border-radius: 44px; overflow: hidden; box-shadow: 0 0 0 12px #101214, 0 40px 80px rgba(16,18,20,0.25); background: #000; }
+    #h-phone img { width: 100%; height: 100%; display: block; }
+    #h-grid { position: absolute; inset: 0; background-image: repeating-linear-gradient(0deg, rgba(255,255,255,0.13) 0 1px, transparent 1px 12px), repeating-linear-gradient(90deg, rgba(255,255,255,0.13) 0 1px, transparent 1px 12px); }
+    #h-cross { position: absolute; left: 0; top: 0; width: 120px; height: 120px; margin: -60px 0 0 -60px; }
+    #h-cross::before, #h-cross::after { content: ""; position: absolute; background: #ff6b5e; }
+    #h-cross::before { left: 58px; top: 0; width: 4px; height: 120px; }
+    #h-cross::after { top: 58px; left: 0; height: 4px; width: 120px; }
+    #h-cross-label { position: absolute; left: 1250px; top: 1000px; font-family: "JetBrains Mono", monospace; font-size: 30px; font-weight: 500; color: #101214; }
+    #h-hit { position: absolute; left: 158px; top: 704px; width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%; border: 6px solid #ff6b5e; }
+    #h-want { position: absolute; left: 349px; top: 534px; width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%; border: 5px dashed #ffffff; }
+    #h-verdict { position: absolute; left: 770px; top: 860px; width: 400px; text-align: right; font-size: 36px; font-weight: 700; color: #c4382c; }
+  </style>
+  <div id="root" data-composition-id="hook" data-width="1920" data-height="1080">
+    <div id="h-chat">
+      <div class="h-who">You → your agent</div>
+      <div id="h-ask"><span id="h-ask-text">“Check that 12 × 42 = 504 on my phone.”</span></div>
+      <div id="h-reply-wrap"><div class="h-who">Agent</div><div id="h-reply">screenshot.png · 1080 × 2340 px</div></div>
+    </div>
+    <div id="h-lines">
+      <div class="h-line" id="h-line-1">All your agent gets is pixels.</div>
+      <div class="h-line" id="h-line-2">So it guesses.</div>
+    </div>
+    <div id="h-phone" data-layout-allow-overflow>
+      <img src="assets/phone-calc.jpg" alt="" />
+      <div id="h-grid"></div>
+      <div id="h-want"></div>
+      <div id="h-hit"></div>
+      <div id="h-cross"></div>
+    </div>
+    <div id="h-cross-label">tap(412, 1830) ?</div>
+    <div id="h-verdict">Meant “×”.<br />Hit “2”.</div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+        tl.fromTo("#h-reply-wrap", { opacity: 0 }, { opacity: 1, duration: 0.2 }, 0.45);
+    tl.fromTo("#h-reply", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 1.9, ease: "steps(32)" }, 0.6);
+    tl.fromTo("#h-phone", { rotation: 1.5 }, { rotation: 0, duration: 2.4, ease: "sine.inOut" }, 0);
+    tl.fromTo("#h-line-1", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.7, ease: "power3.inOut" }, 2.9);
+    tl.fromTo("#h-grid", { opacity: 0 }, { opacity: 1, duration: 0.5, ease: "power2.out" }, 3.0);
+    tl.fromTo("#h-cross", { x: 208, y: 450, opacity: 0 }, { x: 208, y: 450, opacity: 1, duration: 0.2 }, 3.6);
+    tl.fromTo("#h-cross-label", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, 3.6);
+    tl.to("#h-cross", { x: 300, y: 380, duration: 0.55, ease: "power3.inOut" }, 3.9);
+    tl.to("#h-cross", { x: 158, y: 704, duration: 0.8, ease: "power3.inOut" }, 4.45);
+    tl.fromTo("#h-hit", { scale: 0.3, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.35, ease: "back.out(2)" }, 5.27);
+    tl.fromTo("#h-want", { scale: 1.4, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.4, ease: "expo.out" }, 5.6);
+    tl.fromTo("#h-line-2", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.6, ease: "power3.inOut" }, 5.5);
+    tl.fromTo("#h-verdict", { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: 0.5, ease: "expo.out" }, 5.8);
+    tl.to(["#h-chat", "#h-lines", "#h-verdict", "#h-cross-label"], { opacity: 0, duration: 0.3, ease: "power2.in" }, 8.4);
+    tl.to("#h-phone", { x: -820, scale: 0.9, opacity: 0, duration: 0.34, ease: "power2.in" }, 8.4);
+    window.__timelines["hook"] = tl;
+  </script>
+</template>

@@ -69,15 +69,21 @@
 
     <section id="film" class="film" aria-labelledby="film-title">
       <div class="section-head">
-        <p class="kicker">The film</p>
-        <h2 id="film-title">Fourteen seconds, rendered frame by frame</h2>
-        <p>Made with HyperFrames: every frame is HTML and GSAP, seeked and captured so each render is identical.</p>
+        <p class="kicker">The film · 96 s · sound on</p>
+        <h2 id="film-title">Why your AI agent needs a phone it can read</h2>
+        <p>One real test, start to finish: an agent checks that 12 × 42 = 504 on a Galaxy S24+. Every ref, step time and error in the film comes from that run.</p>
       </div>
       <div class="film-stage">
         <div class="film-frame reveal-3d">
-          <video src="/assets/film.mp4" poster="/assets/film-poster.jpg" width="1280" height="720" autoplay muted loop playsinline preload="metadata" aria-label="PhoneExplorer promo film: a 3D phone, the live mirror and desktop mode"></video>
+          <video src="/assets/film.mp4" poster="/assets/film-poster.jpg" width="1280" height="720" controls playsinline preload="metadata" aria-label="96-second film: why PhoneExplorer is good for AI agents, with music"></video>
         </div>
       </div>
+      <ol class="loop" aria-label="Why it works for agents">
+        <li class="reveal-3d"><span class="loop-step">Read</span><h3>Named elements, not pixels</h3><p><code>phone_snapshot</code> returns every button as a short ref with its label and id: <code>@e12 Button "×"</code>.</p></li>
+        <li class="reveal-3d"><span class="loop-step">Tap</span><h3>Tap by name</h3><p><code>phone_tap_on "×"</code>, <code>"@e12"</code> or a resource id. No coordinates to guess, OCR when there's no tree.</p></li>
+        <li class="reveal-3d"><span class="loop-step">Run</span><h3>Whole test flows</h3><p><code>phone_run_flow</code> runs up to 60 steps: launch, tap, wait, assert, screenshot. The calculator test: 10 steps, 24.7 s.</p></li>
+        <li class="reveal-3d"><span class="loop-step">Prove</span><h3>Evidence when it fails</h3><p>It stops at the first failure and returns the error, every visible element and a screenshot saved to your Library.</p></li>
+      </ol>
     </section>
 
     <section id="features" class="features" aria-labelledby="features-title">
@@ -112,11 +118,12 @@
           <h3>Agent automation</h3>
           <p>Connect Claude Code, Codex or any MCP client. Agents read the screen as named elements, tap by text, wait, assert and replay whole test flows, with screenshots as evidence.</p>
 <pre class="code"><code>[
-  { "launchApp": "com.android.settings" },
-  { "scrollUntilVisible": "About phone" },
-  { "tapOn": "About phone" },
-  { "assertVisible": "Model" },
-  { "screenshot": "About phone" }
+  { "launchApp": "com.sec.android.app.popupcalculator" },
+  { "tapOn": "C" }, { "tapOn": "1" }, { "tapOn": "2" },
+  { "tapOn": "×" }, { "tapOn": "4" }, { "tapOn": "2" },
+  { "tapOn": "=" },
+  { "assertVisible": "504" },
+  { "screenshot": "Calculator 12 × 42" }
 ]</code></pre>
         </div>
         <figure class="feature-shot tilt-card"><img src="/assets/agent.webp" width="1440" height="920" loading="lazy" alt="PhoneExplorer with the Discover panel and Google Play"></figure>

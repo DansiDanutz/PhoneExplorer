@@ -1,0 +1,36 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; background: #050506; font-family: Inter, sans-serif; color: #f2f2f2; }
+    #n-words { position: absolute; left: 160px; top: 250px; width: 1600px; }
+    .n-word { font-size: 150px; font-weight: 900; letter-spacing: -0.045em; line-height: 1.02; }
+    #n-w3 { color: #b8f5d0; }
+    #n-card { position: absolute; inset: 0; background: #ecedea; color: #101214; }
+    #n-title { position: absolute; left: 160px; top: 330px; width: 1600px; font-size: 150px; font-weight: 900; letter-spacing: -0.045em; line-height: 1; }
+    #n-sub { position: absolute; left: 164px; top: 520px; width: 1500px; font-size: 52px; font-weight: 700; letter-spacing: -0.02em; color: #3a3d42; }
+    #n-url { position: absolute; left: 164px; top: 680px; padding: 14px 26px; border-radius: 16px; background: #101214; color: #b8f5d0; font-family: "JetBrains Mono", monospace; font-size: 40px; font-weight: 700; }
+  </style>
+  <div id="root" data-composition-id="end" data-width="1920" data-height="1080">
+    <div id="n-words">
+      <div class="n-word" id="n-w1">Real phone.</div>
+      <div class="n-word" id="n-w2">Real taps.</div>
+      <div class="n-word" id="n-w3">Real proof.</div>
+    </div>
+    <div id="n-card" data-layout-allow-occlusion>
+      <div id="n-title">PhoneExplorer</div>
+      <div id="n-sub">Give your agent a phone it can read.</div>
+      <div id="n-url">phoneexplorerapp.vercel.app</div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // Words land on every other beat (1.081 s); the card lands on the bar at 88.74 s.
+    [1, 2, 3].forEach((n) => {
+      tl.fromTo(`#n-w${n}`, { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.32, ease: "power4.out" }, 0.6 + (n - 1) * 1.081 - 0.02);
+    });
+    tl.fromTo("#n-card", { clipPath: "inset(100% 0 0 0)" }, { clipPath: "inset(0% 0 0 0)", duration: 0.55, ease: "power3.inOut" }, 4.0);
+    tl.fromTo("#n-title", { y: 60, opacity: 0 }, { y: 0, opacity: 1, duration: 0.8, ease: "expo.out" }, 4.33);
+    tl.fromTo("#n-sub", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.8, ease: "power3.inOut" }, 4.9);
+    tl.fromTo("#n-url", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.6, ease: "expo.out" }, 5.6);
+    window.__timelines["end"] = tl;
+  </script>
+</template>

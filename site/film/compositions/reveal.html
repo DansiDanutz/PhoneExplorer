@@ -1,0 +1,49 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; background: #050506; font-family: Inter, sans-serif; }
+    #r-stage { position: absolute; inset: 0; perspective: 1800px; perspective-origin: 34% 50%; }
+    #r-rig { position: absolute; left: 420px; top: 110px; width: 400px; height: 866px; transform-style: preserve-3d; }
+    .r-layer { position: absolute; inset: 0; border-radius: 60px; background: linear-gradient(145deg, #2a2d31, #0c0d0f); }
+    .r-l1 { transform: translateZ(-4px); } .r-l2 { transform: translateZ(-8px); } .r-l3 { transform: translateZ(-12px); }
+    .r-l4 { transform: translateZ(-16px); } .r-l5 { transform: translateZ(-20px); }
+    .r-back { transform: translateZ(-24px) rotateY(180deg); background: linear-gradient(160deg, #1d2a24, #0a0b0c 70%); }
+    .r-front { position: absolute; inset: 0; border-radius: 60px; overflow: hidden; background: #0b0c0e; padding: 14px; box-shadow: inset 0 0 0 2px #3a3e44; }
+    .r-front img { width: 100%; height: 100%; object-fit: cover; border-radius: 48px; display: block; }
+    #r-glare { position: absolute; inset: 14px; border-radius: 48px; background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,0.16) 45%, transparent 60%); }
+    #r-shadow { position: absolute; left: 400px; top: 975px; width: 440px; height: 56px; border-radius: 50%; background: radial-gradient(closest-side, rgba(0,0,0,0.9), transparent); }
+    #r-copy { position: absolute; left: 960px; top: 360px; width: 820px; color: #f2f2f2; }
+    #r-title { font-size: 118px; font-weight: 900; letter-spacing: -0.045em; line-height: 1; }
+    #r-sub { font-size: 52px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; margin-top: 30px; color: #c9cbcf; }
+    #r-sub b { color: #b8f5d0; font-weight: 800; }
+  </style>
+  <div id="root" data-composition-id="reveal" data-width="1920" data-height="1080">
+    <div id="r-stage" data-layout-allow-overflow>
+      <div id="r-shadow"></div>
+      <div id="r-rig">
+        <div class="r-layer r-back"></div>
+        <div class="r-layer r-l5"></div><div class="r-layer r-l4"></div><div class="r-layer r-l3"></div>
+        <div class="r-layer r-l2"></div><div class="r-layer r-l1"></div>
+        <div class="r-front"><img src="assets/phone-calc.jpg" alt="" /><div id="r-glare"></div></div>
+      </div>
+    </div>
+    <div id="r-copy">
+      <div id="r-title">PhoneExplorer</div>
+      <div id="r-sub">gives your agent a phone<br />it can <b>read</b>.</div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#r-rig", { z: -1400, rotationY: -130, rotationX: 28, rotationZ: -12, y: 140 },
+      { z: 0, rotationY: 18, rotationX: 6, rotationZ: 0, y: 0, duration: 2.4, ease: "expo.out" }, 0);
+    tl.to("#r-rig", { rotationY: -10, rotationX: 3, duration: 5.4, ease: "sine.inOut" }, 2.4);
+    tl.fromTo("#r-glare", { x: -420, opacity: 0 }, { x: 420, opacity: 1, duration: 1.8, ease: "power2.inOut" }, 1.0);
+    tl.fromTo("#r-shadow", { opacity: 0, scaleX: 0.3 }, { opacity: 1, scaleX: 1, duration: 2, ease: "expo.out" }, 0.3);
+    tl.fromTo("#r-title", { opacity: 0, y: 60, rotationX: -60, transformPerspective: 900 },
+      { opacity: 1, y: 0, rotationX: 0, duration: 0.9, ease: "expo.out" }, 1.4);
+    tl.fromTo("#r-sub", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.9, ease: "power3.inOut" }, 2.3);
+    tl.to("#r-copy", { opacity: 0, x: 80, duration: 0.3, ease: "power2.in" }, 8.3);
+    tl.to("#r-rig", { z: 500, rotationY: -40, opacity: 0, duration: 0.34, ease: "power2.in" }, 8.28);
+    tl.to("#r-shadow", { opacity: 0, duration: 0.3 }, 8.3);
+    window.__timelines["reveal"] = tl;
+  </script>
+</template>
