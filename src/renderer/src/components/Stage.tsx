@@ -1,9 +1,11 @@
 import { useEffect, useState, type FormEvent, type ReactElement } from 'react';
-import type { AppState, FramePayload } from '@shared/types';
+import type { AppState, FramePayload, KeyAction } from '@shared/types';
 import type { PhoneActions } from '../hooks/usePhone';
 import { storeName } from '../lib/format';
 import { Icon } from '../lib/icons';
 import { PhoneFrame } from './PhoneFrame';
+import { LiveMirror } from './LiveMirror';
+import { NAV_KEYCODES, type MirrorMode, type MirrorNavKey } from '@shared/mirror-keys';
 import { themeOption, type StageTheme } from '../lib/theme';
 
 interface StageProps {
@@ -61,9 +63,31 @@ export function Stage({
   const liveFrame = frame && frame.deviceId === device?.id ? frame : null;
   const demoZoom = Boolean(device?.isDemo) && viewerZoom > 1.01;
 
+  const [mirrorMode, setMirrorMode] = useState<MirrorMode | null>(null);
+  const canMirror = Boolean(device && device.platform === 'android' && !device.isDemo && device.status === 'online');
+
   useEffect(() => {
     setViewerZoom(1);
   }, [device?.id, device?.modelId]);
+
+  useEffect(() => {
+    setMirrorMode(null);
+  }, [device?.id]);
+
+  const closeMirror = (): void => {
+    setMirrorMode(null);
+    // Bring the screenshot preview back once video stops.
+    void actions.startPreview();
+  };
+
+  /** While the live mirror runs, buttons must reach the mirrored display (desktop included). */
+  const press = (key: KeyAction): void => {
+    if (mirrorMode && key in NAV_KEYCODES) {
+      window.phone.mirrorInput({ type: 'nav', key: key as MirrorNavKey });
+      return;
+    }
+    void actions.press(key);
+  };
 
   const handlePinch = (x: number, y: number, scale: number): void => {
     if (device?.isDemo) {
@@ -180,6 +204,30 @@ export function Stage({
         </div>
 
         <div className="stage-actions">
+          {canMirror ? (
+            <div className="mirror-switch" role="group" aria-label="Live mirror">
+              <button
+                type="button"
+                className={`btn btn-ghost ${mirrorMode === 'phone' ? 'is-active' : ''}`}
+                onClick={() => (mirrorMode === 'phone' ? closeMirror() : setMirrorMode('phone'))}
+                aria-pressed={mirrorMode === 'phone'}
+                title="60 fps video mirror with mouse and keyboard"
+              >
+                <Icon name="play" size={15} />
+                Live
+              </button>
+              <button
+                type="button"
+                className={`btn btn-ghost ${mirrorMode === 'desktop' ? 'is-active' : ''}`}
+                onClick={() => (mirrorMode === 'desktop' ? closeMirror() : setMirrorMode('desktop'))}
+                aria-pressed={mirrorMode === 'desktop'}
+                title="Use the phone as a computer on a 1920×1080 virtual display"
+              >
+                <Icon name="monitor" size={15} />
+                Desktop
+              </button>
+            </div>
+          ) : null}
           <button
             type="button"
             className="btn btn-primary"
@@ -219,6 +267,9 @@ export function Stage({
         <div className="stage-grid" aria-hidden="true" />
         <div className="stage-glow" data-platform={device.platform} aria-hidden="true" />
         <div className="stage-floor" aria-hidden="true" />
+        {mirrorMode ? (
+          <LiveMirror key={mirrorMode} mode={mirrorMode} deviceName={device.name} onClose={closeMirror} />
+        ) : (
         <div
           className="stage-phone-zoom"
           style={{ transform: `scale(${viewerZoom})` }}
@@ -232,7 +283,7 @@ export function Stage({
             onSwipe={(x1, y1, x2, y2) => void actions.swipe(x1, y1, x2, y2)}
             onScroll={(x, y, dx, dy) => void actions.scroll(x, y, dx, dy)}
             onPinch={handlePinch}
-            onPress={(key) => void actions.press(key)}
+            onPress={press}
             onCaptureScreenshot={(request) => void actions.captureScreenshot(request)}
             recording={recording}
             recordingProcessing={recordingProcessing}
@@ -243,6 +294,7 @@ export function Stage({
             onStartPreview={() => void actions.startPreview()}
           />
         </div>
+        )}
       </div>
 
       <div className="control-wrap">
@@ -251,7 +303,7 @@ export function Stage({
             <button
               type="button"
               className="control-btn"
-              onClick={() => void actions.press('back')}
+              onClick={() => press('back')}
               title="Back"
               aria-label="Back"
             >
@@ -260,7 +312,7 @@ export function Stage({
             <button
               type="button"
               className="control-btn"
-              onClick={() => void actions.press('home')}
+              onClick={() => press('home')}
               title="Home"
               aria-label="Home"
             >
@@ -269,7 +321,7 @@ export function Stage({
             <button
               type="button"
               className="control-btn"
-              onClick={() => void actions.press('recents')}
+              onClick={() => press('recents')}
               title="Recent apps"
               aria-label="Recent apps"
             >
@@ -281,7 +333,7 @@ export function Stage({
             <button
               type="button"
               className="control-btn"
-              onClick={() => void actions.press('volume_down')}
+              onClick={() => press('volume_down')}
               title="Volume down"
               aria-label="Volume down"
             >
@@ -290,7 +342,7 @@ export function Stage({
             <button
               type="button"
               className="control-btn"
-              onClick={() => void actions.press('volume_up')}
+              onClick={() => press('volume_up')}
               title="Volume up"
               aria-label="Volume up"
             >
@@ -299,7 +351,7 @@ export function Stage({
             <button
               type="button"
               className="control-btn"
-              onClick={() => void actions.press('power')}
+              onClick={() => press('power')}
               title="Power"
               aria-label="Power"
             >

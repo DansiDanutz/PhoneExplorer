@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { app } from 'electron';
 import type { AppState, ArtefactSection, KeyAction, Screenshot } from '../shared/types';
 import type { DeviceManager } from './services/manager';
+import { AUTOMATION_PATHS, createAutomationRoutes } from './bridge-automation';
 
 const KEY_ACTIONS = new Set<KeyAction>([
   'home',
@@ -182,6 +183,7 @@ export async function startMcpBridge({ manager }: BridgeOptions): Promise<Bridge
   const token = randomBytes(32).toString('hex');
   const file = join(app.getPath('userData'), 'mcp-bridge.json');
   let server: Server;
+  const automation = createAutomationRoutes(manager);
   const handler = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     try {
       const origin = req.socket.remoteAddress ?? '';
@@ -321,6 +323,10 @@ export async function startMcpBridge({ manager }: BridgeOptions): Promise<Bridge
             screenshots: result.screenshots.map(({ thumbnail: _thumbnail, ...shot }) => shot),
           },
         });
+        return;
+      }
+      if (AUTOMATION_PATHS.has(path)) {
+        json(res, 200, { ok: true, ...(await automation.handle(path, input)) });
         return;
       }
       if (path === '/v1/artefacts') {

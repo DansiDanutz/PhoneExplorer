@@ -15,6 +15,17 @@ const invoke = <T>(channel: string, ...args: unknown[]): Promise<T> =>
   ipcRenderer.invoke(channel, ...args) as Promise<T>;
 
 const api: PhoneAPI = {
+  mirrorStart: (mode) => invoke('phone:mirror:start', mode),
+  mirrorStop: () => invoke('phone:mirror:stop'),
+  // Fire-and-forget: a mouse drag must not wait for a round trip per event.
+  mirrorInput: (input) => ipcRenderer.send('phone:mirror:input', input),
+  onMirror: (listener) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, payload: Parameters<typeof listener>[0]): void => {
+      listener(payload);
+    };
+    ipcRenderer.on('phone:mirror', wrapped);
+    return () => ipcRenderer.removeListener('phone:mirror', wrapped);
+  },
   webModels: () => invoke('phone:web-models'),
   openWebPreview: (url, model) => invoke('phone:web-preview', url, model),
   getState: () => invoke('phone:state'),

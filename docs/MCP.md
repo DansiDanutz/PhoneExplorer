@@ -82,6 +82,18 @@ Set `PHONEEXPLORER_BRIDGE_FILE` only when the bridge file lives elsewhere.
 | `phone_get_artefact` | read | Newest document metadata |
 | `phone_record_start` | write | Start video + 2s screenshot recording |
 | `phone_record_stop` | write | Stop, pull video, extract screenshots |
+| `phone_snapshot` | read | Compact element list with `@e1` refs (+ optional OCR text) |
+| `phone_view` | read | Downscaled live JPEG, not saved to the Library |
+| `phone_tap_on` | write | Tap by text, resource id or `@ref` (OCR fallback) |
+| `phone_long_press` | write | Long-press by selector or normalized point |
+| `phone_type_text` | write | Type text, optionally tapping a field first |
+| `phone_wait_for` | read | Wait for an element to appear or disappear |
+| `phone_assert` | read | One-shot visible / not-visible check |
+| `phone_scroll_until_visible` | write | Scroll until an element is on screen |
+| `phone_open_url` | write | Open a web URL or app deep link |
+| `phone_run_flow` | write | Run a Maestro-style JSON flow in one call |
+
+See [AUTOMATION.md](AUTOMATION.md) for selectors, flows and examples.
 
 Screenshots created through MCP use the same current-date folders and Library
 index as the UI. Artefacts are written under `Artefacts/<YYYY-MM-DD>/`.
@@ -95,6 +107,9 @@ index as the UI. Artefacts are written under `Artefacts/<YYYY-MM-DD>/`.
 - Package names and keys are allowlisted.
 - The bridge rejects oversized bodies and unknown endpoints.
 - Recording/tap/swipe/launch are marked destructive to MCP clients.
+- Flows are validated before any step runs: unknown commands, non-allowlisted
+  keys, malformed package names and `file:`/`content:`/`intent:`/`javascript:`
+  URLs are rejected. Automation calls are serialized per phone.
 
 ## Remote clients
 
@@ -114,7 +129,7 @@ initializes the protocol, lists tools and calls `phone_status`.
 
 ## Confirmed status on this machine
 
-- Claude Desktop: **connected**, `phoneexplorer` loaded with **15 tools**.
+- Claude Desktop: **connected**, `phoneexplorer` loaded with **25 phone tools** (plus agent-desktop tools when installed).
 - Claude Code: configs and `.mcp.json` are registered. Claude Code 2.1.322's
   stdio `server/discover` probe is the blocker; `MCP_PROTOCOL_NEGOTIATION=legacy`
   is set in `~/.claude/settings.json`. Restart Claude Code after changing it.

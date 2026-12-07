@@ -1124,7 +1124,7 @@ export class DeviceManager {
   // Native control session
   // -------------------------------------------------------------------------
 
-  private scrcpyServerPath(): string {
+  scrcpyServerPath(): string {
     return app.isPackaged
       ? join(process.resourcesPath, 'scrcpy-server')
       : join(app.getAppPath(), 'vendor', 'scrcpy-server');
@@ -1651,6 +1651,58 @@ export class DeviceManager {
     }
     if (nodes.length === 0) throw new Error('The phone returned an empty UI tree.');
     return nodes;
+  }
+
+  /** Raw PNG of the real Android screen, without touching the Library. */
+  private async androidScreencap(): Promise<Buffer> {
+    const device = this.activeDevice;
+    if (!device || device.platform !== 'android' || device.isDemo) {
+      throw new Error('Connect a real Android phone to read its screen.');
+    }
+    const result = await this.adb.run(['-s', device.serial, 'exec-out', 'screencap', '-p'], 20_000);
+    if (result.stdout.length < 1_000) throw new Error('The phone returned an empty screenshot.');
+    return result.stdout;
+  }
+
+  /** OCR of what is on screen right now; used when the UI tree hides text. */
+  async ocrCurrentScreen(): Promise<OcrBox[]> {
+    const png = await this.androidScreencap();
+    const image = nativeImage.createFromBuffer(png);
+    if (image.isEmpty()) throw new Error('The phone screenshot could not be decoded for OCR.');
+    const path = join(app.getPath('temp'), `phoneexplorer-ocr-${process.pid}-${Date.now()}.png`);
+    await fs.writeFile(path, png);
+    try {
+      const size = image.getSize();
+      return await this.ocr.recognize(path, size.width, size.height);
+    } finally {
+      await fs.rm(path, { force: true }).catch(() => undefined);
+    }
+  }
+
+  /**
+   * A downscaled JPEG of the live screen for an agent to look at. It is not
+   * saved to the Library, so looping agents do not flood the user's folders.
+   */
+  async viewScreen(maxWidth: number): Promise<{ image: string; width: number; height: number }> {
+    const image = nativeImage.createFromBuffer(await this.androidScreencap());
+    if (image.isEmpty()) throw new Error('The phone screenshot could not be decoded.');
+    const size = image.getSize();
+    const scaled = size.width > maxWidth ? image.resize({ width: maxWidth, quality: 'good' }) : image;
+    const out = scaled.getSize();
+    return {
+      image: `data:image/jpeg;base64,${scaled.toJPEG(70).toString('base64')}`,
+      width: out.width,
+      height: out.height,
+    };
+  }
+
+  /** Open a web URL or app deep link on the active phone. Throws on failure. */
+  async openUrlOnPhone(url: string): Promise<void> {
+    const device = this.activeDevice;
+    if (!device || device.isDemo) throw new Error('Connect a real phone to open links.');
+    if (device.platform === 'android') await this.adb.openUrl(device.serial, url);
+    else await this.ios.openUrl(device.serial, url);
+    this.log('info', 'Link opened', url);
   }
 
   async captureScreenshot(request: ScreenshotRequest): Promise<Screenshot> {

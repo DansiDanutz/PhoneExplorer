@@ -22,6 +22,7 @@ import type {
 import { openWebPreview, closeWebPreviews, previewModels } from './services/web-preview';
 import { DeviceManager } from './services/manager';
 import { startMcpBridge, type BridgeHandle } from './bridge';
+import { registerMirrorIpc } from './mirror-ipc';
 
 const isDev = !app.isPackaged;
 
@@ -56,6 +57,7 @@ function argValue(flag: string): string | null {
 const screenshotPath = argValue('--screenshot');
 const screenshotDelay = Number(argValue('--screenshot-delay') ?? 1800);
 const forceDemo = process.argv.includes('--demo');
+let mirrorHandle: { stop: () => Promise<void> } | null = null;
 
 function broadcast(event: ServerEvent): void {
   if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -319,6 +321,7 @@ app.whenReady().then(async () => {
     console.error('[mcp-bridge] could not start', error);
   }
   registerIpc(instance);
+  mirrorHandle = registerMirrorIpc({ manager: instance, getWindow: () => mainWindow });
   buildMenu();
 
   if (screenshotPath) {
@@ -355,6 +358,8 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => {
   closeWebPreviews();
+  void mirrorHandle?.stop();
+  mirrorHandle = null;
   void mcpBridge?.close();
   mcpBridge = null;
   manager?.dispose();

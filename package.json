@@ -24,7 +24,8 @@
     "icon": "node scripts/make-icon.mjs",
     "e2e:phone-artefacts": "npm run build && node scripts/e2e-phone-artefacts.mjs",
     "mcp": "node mcp/server.mjs",
-    "e2e:mcp": "npm run build && node scripts/e2e-mcp.mjs"
+    "e2e:mcp": "npm run build && node scripts/e2e-mcp.mjs",
+    "smoke:automation": "npm run build && node scripts/smoke-automation-real.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.10.1",
@@ -55,6 +56,7 @@
     "@yume-chan/adb-scrcpy": "^2.3.2",
     "@yume-chan/adb-server-node-tcp": "^2.5.2",
     "@yume-chan/scrcpy": "^2.3.0",
+    "@yume-chan/scrcpy-decoder-webcodecs": "2.5.3",
     "playwright-core": "^1.65.1"
   }
 }
