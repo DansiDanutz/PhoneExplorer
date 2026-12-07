@@ -1,0 +1,56 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; background: #07080a; font-family: Inter, sans-serif; color: #eef1f5; }
+    #f-head { position: absolute; left: 100px; top: 80px; width: 1100px; font-size: 72px; font-weight: 900; letter-spacing: -0.035em; line-height: 1.04; }
+    #f-head b { color: #d8ff63; font-weight: 900; }
+    #f-screen { position: absolute; left: 100px; top: 230px; width: 1080px; height: 690px; border-radius: 18px; overflow: hidden; box-shadow: 0 0 0 2px #26292e, 0 30px 70px rgba(0,0,0,0.6); background: #0d0e10; }
+    #f-still, #f-video { position: absolute; left: 0; top: 0; width: 1080px; height: 690px; object-fit: cover; display: block; }
+    #f-speed { position: absolute; left: 100px; top: 940px; font-size: 28px; font-weight: 700; color: #8a93a1; }
+    #f-list { position: absolute; left: 1250px; top: 230px; width: 580px; font-family: "JetBrains Mono", monospace; font-size: 28px; font-weight: 500; }
+    #f-list-head { font-family: Inter, sans-serif; font-size: 30px; font-weight: 700; color: #d8ff63; margin-bottom: 10px; }
+    .f-row { display: flex; align-items: center; height: 56px; }
+    .f-box { position: relative; width: 34px; height: 34px; border-radius: 9px; border: 3px solid #3a3d42; margin-right: 18px; flex: none; }
+    .f-tick { position: absolute; inset: -3px; border-radius: 9px; background: #d8ff63; color: #07080a; font-family: Inter, sans-serif; font-size: 26px; font-weight: 900; line-height: 34px; text-align: center; }
+    .f-cmd { flex: 1; white-space: pre; }
+    .f-ms { color: #8a93a1; }
+    #f-result { position: absolute; left: 1250px; top: 860px; width: 580px; padding: 18px 24px; border-radius: 16px; background: #d8ff63; color: #07080a; font-size: 36px; font-weight: 900; letter-spacing: -0.01em; }
+  </style>
+  <div id="root" data-composition-id="flow" data-width="1920" data-height="1080">
+    <div id="f-head">Then it runs the <b>whole test</b>.</div>
+    <div id="f-screen">
+      <img id="f-still" src="assets/flow-end.jpg" alt="" />
+      <video id="f-video" class="clip" src="assets/flow.mp4" data-start="1" data-duration="14" data-track-index="1" muted playsinline></video>
+    </div>
+    <div id="f-speed">Real run on a Galaxy S24+, shown at 2× speed</div>
+    <div id="f-list">
+      <div id="f-list-head">› phone_run_flow · 10 steps</div>
+      <div class="f-row"><div class="f-box"><div class="f-tick" id="f-t1">✓</div></div><div class="f-cmd">launchApp calculator</div><div class="f-ms">715 ms</div></div>
+      <div class="f-row"><div class="f-box"><div class="f-tick" id="f-t2">✓</div></div><div class="f-cmd">tapOn "C"</div><div class="f-ms">2942 ms</div></div>
+      <div class="f-row"><div class="f-box"><div class="f-tick" id="f-t3">✓</div></div><div class="f-cmd">tapOn "1"</div><div class="f-ms">2988 ms</div></div>
+      <div class="f-row"><div class="f-box"><div class="f-tick" id="f-t4">✓</div></div><div class="f-cmd">tapOn "2"</div><div class="f-ms">3031 ms</div></div>
+      <div class="f-row"><div class="f-box"><div class="f-tick" id="f-t5">✓</div></div><div class="f-cmd">tapOn "×"</div><div class="f-ms">3070 ms</div></div>
+      <div class="f-row"><div class="f-box"><div class="f-tick" id="f-t6">✓</div></div><div class="f-cmd">tapOn "4"</div><div class="f-ms">3058 ms</div></div>
+      <div class="f-row"><div class="f-box"><div class="f-tick" id="f-t7">✓</div></div><div class="f-cmd">tapOn "2"</div><div class="f-ms">2997 ms</div></div>
+      <div class="f-row"><div class="f-box"><div class="f-tick" id="f-t8">✓</div></div><div class="f-cmd">tapOn "="</div><div class="f-ms">3024 ms</div></div>
+      <div class="f-row"><div class="f-box"><div class="f-tick" id="f-t9">✓</div></div><div class="f-cmd">assertVisible "504"</div><div class="f-ms">2455 ms</div></div>
+      <div class="f-row"><div class="f-box"><div class="f-tick" id="f-t10">✓</div></div><div class="f-cmd">screenshot</div><div class="f-ms">452 ms</div></div>
+    </div>
+    <div id="f-result">Passed · 10 of 10 steps · 24.7 s</div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // Each tick lands when that step really finished: video start (1 s) + cumulative ms / 2 (the footage runs at 2x).
+    const TICKS = [1.36, 2.83, 4.32, 5.84, 7.37, 8.9, 10.4, 11.91, 13.14, 13.37];
+    tl.fromTo("#f-head", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.8, ease: "power3.inOut" }, 0.1);
+    tl.fromTo("#f-screen", { y: 60, opacity: 0 }, { y: 0, opacity: 1, duration: 0.8, ease: "expo.out" }, 0.2);
+    tl.fromTo("#f-speed", { opacity: 0 }, { opacity: 1, duration: 0.4 }, 0.9);
+    tl.fromTo("#f-list", { x: 60, opacity: 0 }, { x: 0, opacity: 1, duration: 0.8, ease: "expo.out" }, 0.45);
+    TICKS.forEach((at, i) => {
+      tl.fromTo(`#f-t${i + 1}`, { scale: 0, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.25, ease: "back.out(2.4)" }, at - 0.03);
+    });
+    tl.fromTo("#f-result", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.5, ease: "power3.inOut" }, 14.55);
+    tl.to("#f-screen", { scale: 1.05, duration: 4, ease: "sine.inOut" }, 15.1);
+    tl.to(["#f-head", "#f-screen", "#f-speed", "#f-list", "#f-result"], { opacity: 0, duration: 0.3, ease: "power2.in" }, 19.1);
+    window.__timelines["flow"] = tl;
+  </script>
+</template>

@@ -1,0 +1,8 @@
+# Local-only: preview config, renders and HyperFrames working files
+.claude/
+film/renders/
+film/.hyperframes/
+web/.vercel/
+web/.env*
+film/.thumbnails/
+film/.media/
