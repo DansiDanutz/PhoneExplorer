@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PhoneExplorer — your phone, on your Mac. Live.</title>
+  <meta name="description" content="PhoneExplorer mirrors your Android phone on your Mac at 60 fps, turns it into a 1920×1080 desktop, and lets AI agents test apps on it over MCP. Free and open source.">
+  <meta property="og:title" content="PhoneExplorer — your phone, on your Mac. Live.">
+  <meta property="og:description" content="A 60 fps live mirror, a 1920×1080 desktop mode and agent automation over MCP. Open source.">
+  <meta property="og:image" content="/assets/film-poster.jpg">
+  <meta name="theme-color" content="#050506">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='14' y='4' width='36' height='56' rx='9' fill='%23b8f5d0'/%3E%3Crect x='19' y='10' width='26' height='40' rx='4' fill='%23050506'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+  <link rel="preload" as="image" href="/assets/phone-home.jpg" fetchpriority="high">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="nav">
+    <a class="brand" href="#top" aria-label="PhoneExplorer home"><span class="brand-mark" aria-hidden="true"></span>PhoneExplorer</a>
+    <nav aria-label="Main navigation">
+      <a href="#film">Film</a>
+      <a href="#features">Features</a>
+      <a href="#agents">Agents</a>
+      <a href="#start">Get started</a>
+      <a class="nav-cta" href="https://github.com/DansiDanutz/PhoneExplorer">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="kicker">Android · iPhone · Mac · Open source</p>
+        <h1 id="hero-title">Your phone,<br>on your Mac.<br><em>Live.</em></h1>
+        <p class="lead">A 60 fps mirror you can click, scroll and type into. A 1920×1080 desktop that runs on the phone. And tools that let Claude, Codex or any MCP agent test your apps on a real device.</p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="https://github.com/DansiDanutz/PhoneExplorer">Get it on GitHub</a>
+          <a class="btn btn-ghost" href="#film">Watch the film</a>
+        </div>
+        <dl class="hero-stats">
+          <div><dt>Live mirror</dt><dd>58 fps</dd></div>
+          <div><dt>First frame</dt><dd>0.97 s</dd></div>
+          <div><dt>Desktop</dt><dd>1920×1080</dd></div>
+        </dl>
+      </div>
+
+      <div class="scene" aria-hidden="true">
+        <div class="scene-tilt">
+          <div class="orbit">
+            <span class="chip c1">58 fps</span>
+            <span class="chip c2">H.264 · WebCodecs</span>
+            <span class="chip c3">MCP tools</span>
+            <span class="chip c4">Desktop mode</span>
+          </div>
+          <div class="phone">
+            <div class="phone-slab s5"></div><div class="phone-slab s4"></div><div class="phone-slab s3"></div>
+            <div class="phone-slab s2"></div><div class="phone-slab s1"></div>
+            <div class="phone-back"></div>
+            <div class="phone-front">
+              <img src="/assets/phone-home.jpg" width="540" height="1170" alt="">
+              <div class="phone-glare"></div>
+            </div>
+          </div>
+          <div class="floor"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="film" class="film" aria-labelledby="film-title">
+      <div class="section-head">
+        <p class="kicker">The film</p>
+        <h2 id="film-title">Fourteen seconds, rendered frame by frame</h2>
+        <p>Made with HyperFrames: every frame is HTML and GSAP, seeked and captured so each render is identical.</p>
+      </div>
+      <div class="film-stage">
+        <div class="film-frame reveal-3d">
+          <video src="/assets/film.mp4" poster="/assets/film-poster.jpg" width="1280" height="720" autoplay muted loop playsinline preload="metadata" aria-label="PhoneExplorer promo film: a 3D phone, the live mirror and desktop mode"></video>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="features" aria-labelledby="features-title">
+      <div class="section-head">
+        <p class="kicker">What it does</p>
+        <h2 id="features-title">Three ways to use your phone from the desk</h2>
+      </div>
+
+      <article class="feature reveal-3d">
+        <div class="feature-text">
+          <span class="feature-num">01</span>
+          <h3>Live mirror</h3>
+          <p>scrcpy streams H.264 from the phone and WebCodecs decodes it on the Mac's GPU. 58 frames a second, first frame in under a second, and every click, drag, wheel and key goes back over the same connection.</p>
+          <ul class="ticks"><li>Click, drag and scroll</li><li>Type and paste from the Mac</li><li>Copy on the phone, paste on the Mac</li></ul>
+        </div>
+        <figure class="feature-shot tilt-card"><img src="/assets/live-mirror.webp" width="1440" height="920" loading="lazy" alt="PhoneExplorer window showing the live mirror of an Android phone"></figure>
+      </article>
+
+      <article class="feature feature-flip reveal-3d">
+        <div class="feature-text">
+          <span class="feature-num">02</span>
+          <h3>Desktop mode</h3>
+          <p>PhoneExplorer opens a second 1920×1080 display on the phone, with its desktop launcher, windows, hover and right-click menus. Fill the window and the phone becomes a computer.</p>
+          <ul class="ticks"><li>Real desktop apps and windows</li><li>Mouse hover and context menus</li><li>48 fps at full HD</li></ul>
+        </div>
+        <figure class="feature-shot tilt-card"><img src="/assets/desktop-mode.webp" width="1440" height="920" loading="lazy" alt="Desktop mode showing a GitHub page in a desktop browser running on the phone"></figure>
+      </article>
+
+      <article id="agents" class="feature reveal-3d">
+        <div class="feature-text">
+          <span class="feature-num">03</span>
+          <h3>Agent automation</h3>
+          <p>Connect Claude Code, Codex or any MCP client. Agents read the screen as named elements, tap by text, wait, assert and replay whole test flows, with screenshots as evidence.</p>
+<pre class="code"><code>[
+  { "launchApp": "com.android.settings" },
+  { "scrollUntilVisible": "About phone" },
+  { "tapOn": "About phone" },
+  { "assertVisible": "Model" },
+  { "screenshot": "About phone" }
+]</code></pre>
+        </div>
+        <figure class="feature-shot tilt-card"><img src="/assets/agent.webp" width="1440" height="920" loading="lazy" alt="PhoneExplorer with the Discover panel and Google Play"></figure>
+      </article>
+    </section>
+
+    <section class="demo" aria-labelledby="demo-title">
+      <div class="section-head">
+        <p class="kicker">Unedited footage</p>
+        <h2 id="demo-title">The real thing, recorded on a Galaxy S24+</h2>
+      </div>
+      <div class="demo-frame reveal-3d">
+        <video src="/assets/demo.mp4" poster="/assets/demo-poster.jpg" width="1440" height="920" controls muted playsinline preload="none" aria-label="30-second screen recording of PhoneExplorer"></video>
+      </div>
+    </section>
+
+    <section id="start" class="start" aria-labelledby="start-title">
+      <div class="section-head">
+        <p class="kicker">Get started</p>
+        <h2 id="start-title">Running in under a minute</h2>
+      </div>
+      <ol class="steps">
+        <li class="step reveal-3d"><span>1</span><h3>Clone and run</h3><pre class="code"><code>git clone https://github.com/DansiDanutz/PhoneExplorer.git
+cd PhoneExplorer
+npm install
+npm run dev</code></pre></li>
+        <li class="step reveal-3d"><span>2</span><h3>Plug in your phone</h3><p>Turn on USB debugging, plug in, tap Allow. No phone? A full demo phone runs locally.</p></li>
+        <li class="step reveal-3d"><span>3</span><h3>Press Live</h3><p>Or Desktop. Or point your agent at <code>mcp/server.mjs</code> and let it test.</p></li>
+      </ol>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p><strong>PhoneExplorer</strong> · MIT licensed · Built with Electron, React, scrcpy and adb.</p>
+    <p><a href="https://github.com/DansiDanutz/PhoneExplorer">Source on GitHub</a></p>
+  </footer>
+  <script src="/main.js" defer></script>
+</body>
+</html>
