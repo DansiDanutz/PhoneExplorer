@@ -39,11 +39,13 @@ export function LiveMirror({ mode, deviceName, onClose }: LiveMirrorProps): Reac
     let frame = 0;
     const wheel = { x: 0.5, y: 0.5, dx: 0, dy: 0, timer: 0 };
 
-    const locate = (clientX: number, clientY: number): { x: number; y: number } | null => {
+    /** `clamp` keeps a captured drag on the screen edge instead of dropping it. */
+    const locate = (clientX: number, clientY: number, clamp = false): { x: number; y: number } | null => {
       const rect = canvas.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) return null;
       const x = (clientX - rect.left) / rect.width;
       const y = (clientY - rect.top) / rect.height;
+      if (clamp) return { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) };
       if (x < 0 || y < 0 || x > 1 || y > 1) return null;
       return { x, y };
     };
@@ -51,7 +53,9 @@ export function LiveMirror({ mode, deviceName, onClose }: LiveMirrorProps): Reac
       sizeRef.current ? { videoWidth: sizeRef.current.width, videoHeight: sizeRef.current.height } : null;
 
     const pointer = (event: PointerEvent, action: 'down' | 'move' | 'up' | 'hover'): void => {
-      const point = locate(event.clientX, event.clientY);
+      // A drag's moves and its release must always reach the phone, even past
+      // the canvas edge, or the phone is left with a finger held down.
+      const point = locate(event.clientX, event.clientY, action === 'move' || action === 'up');
       const size = video();
       if (!point || !size) return;
       const message: MirrorInput = { type: 'pointer', action, ...point, buttons: event.buttons & 7, ...size };

@@ -197,6 +197,19 @@ describe('PhoneAutomation.runFlow', () => {
     expect(calls).not.toContain('key home');
   });
 
+  it('fails the flow when a device action fails', async () => {
+    const { driver, calls } = fakeDriver({ screens: [[node('Home', { x: 0.5, y: 0.5 })]] });
+    driver.openApp = async () => {
+      throw new Error('Activity not found');
+    };
+    const report = await new PhoneAutomation(driver).runFlow(
+      parseFlow([{ launchApp: 'com.missing' }, { pressKey: 'home' }]),
+    );
+    expect(report.passed).toBe(false);
+    expect(report.steps[0].error).toMatch(/Activity not found/);
+    expect(calls).not.toContain('key home');
+  });
+
   it('skips failing optional steps', async () => {
     const { driver } = fakeDriver({ screens: [[node('Home', { x: 0.5, y: 0.5 })]] });
     const report = await new PhoneAutomation(driver).runFlow(

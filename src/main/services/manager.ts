@@ -166,6 +166,16 @@ function artefactHtml(input: ArtefactInput, createdAt: number): string {
 </html>`;
 }
 
+/** Input actions that throw on failure, for agent automation. */
+export interface AutomationInput {
+  tap(nx: number, ny: number): Promise<void>;
+  longPress(nx: number, ny: number, durationMs?: number): Promise<void>;
+  swipe(x1: number, y1: number, x2: number, y2: number, durationMs?: number): Promise<void>;
+  press(key: KeyAction): Promise<void>;
+  typeText(text: string): Promise<void>;
+  openApp(packageId: string): Promise<void>;
+}
+
 export interface ManagerOptions {
   dataDir: string;
   version: string;
@@ -1703,6 +1713,57 @@ export class DeviceManager {
     if (device.platform === 'android') await this.adb.openUrl(device.serial, url);
     else await this.ios.openUrl(device.serial, url);
     this.log('info', 'Link opened', url);
+  }
+
+  /**
+   * Input for agent automation. The UI handlers (tap, swipe, …) report
+   * failures as toasts; these throw instead, so a flow stops at the step that
+   * failed rather than reporting it as passed.
+   */
+  automationInput(): AutomationInput {
+    const androidDevice = (): DeviceInfo => {
+      const device = this.activeDevice;
+      if (!device || device.isDemo || device.platform !== 'android') {
+        throw new Error('Automation needs a connected Android phone.');
+      }
+      if (!device.capabilities.input) throw new Error(`${device.name} does not accept input.`);
+      return device;
+    };
+    return {
+      tap: async (nx, ny) => {
+        const device = androidDevice();
+        const point = this.toDevicePoint(nx, ny);
+        await this.adb.tap(device.serial, point.x, point.y);
+      },
+      longPress: async (nx, ny, durationMs = 700) => {
+        const device = androidDevice();
+        const point = this.toDevicePoint(nx, ny);
+        await this.adb.swipe(device.serial, point.x, point.y, point.x, point.y, durationMs);
+      },
+      swipe: async (x1, y1, x2, y2, durationMs = 320) => {
+        const device = androidDevice();
+        const start = this.toDevicePoint(x1, y1);
+        const end = this.toDevicePoint(x2, y2);
+        await this.adb.swipe(device.serial, start.x, start.y, end.x, end.y, durationMs);
+      },
+      press: async (key) => {
+        await this.adb.key(androidDevice().serial, KEYCODES[key]);
+      },
+      typeText: async (text) => {
+        await this.adb.typeText(androidDevice().serial, text);
+      },
+      openApp: async (packageId) => {
+        const device = androidDevice();
+        const catalog = CATALOG.find((app) => app.id === packageId) ?? findAppByPackage(packageId);
+        await this.adb.launch(device.serial, catalog?.androidPackage ?? packageId);
+      },
+    };
+  }
+
+  /** Identifies the active device, so cached element refs can be tied to it. */
+  activeDeviceKey(): string | null {
+    const device = this.activeDevice;
+    return device ? `${device.id}:${device.serial}` : null;
   }
 
   async captureScreenshot(request: ScreenshotRequest): Promise<Screenshot> {

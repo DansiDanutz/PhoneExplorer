@@ -40,15 +40,17 @@ export const AUTOMATION_PATHS = new Set([
 ]);
 
 function driverFor(manager: DeviceManager): AutomationDriver {
+  // Failures must throw so a flow stops at the failing step.
+  const input = manager.automationInput();
   return {
     dumpUi: () => manager.dumpAndroidUi(),
     ocrScreen: () => manager.ocrCurrentScreen(),
-    tap: (x, y) => manager.tap(x, y),
-    longPress: (x, y) => manager.longPress(x, y),
-    swipe: (x1, y1, x2, y2, ms) => manager.swipe(x1, y1, x2, y2, ms),
-    press: (key) => manager.press(key),
-    typeText: (text) => manager.typeText(text),
-    openApp: (pkg) => manager.openApp(pkg),
+    tap: (x, y) => input.tap(x, y),
+    longPress: (x, y) => input.longPress(x, y),
+    swipe: (x1, y1, x2, y2, ms) => input.swipe(x1, y1, x2, y2, ms),
+    press: (key) => input.press(key),
+    typeText: (text) => input.typeText(text),
+    openApp: (pkg) => input.openApp(pkg),
     openUrl: (url) => manager.openUrlOnPhone(url),
     screenshot: async (label) => {
       const shot = await manager.capturePhoneScreen({
@@ -99,7 +101,15 @@ export function createAutomationRoutes(manager: DeviceManager): AutomationRoutes
   let queue: Promise<unknown> = Promise.resolve();
   let pending = 0;
 
+  let refsDevice: string | null = null;
+
   const requireDevice = (): void => {
+    // Refs hold coordinates from one phone's screen; never reuse them on another.
+    const key = manager.activeDeviceKey();
+    if (key !== refsDevice) {
+      automation.invalidateRefs();
+      refsDevice = key;
+    }
     const state = manager.getState();
     const device = state.devices.find((item) => item.id === state.activeDeviceId);
     if (!device) throw new Error('No phone is selected. Call phone_status, then phone_select_device.');
@@ -134,7 +144,7 @@ export function createAutomationRoutes(manager: DeviceManager): AutomationRoutes
         }
         const x = unit(input.x, 'x');
         const y = unit(input.y, 'y');
-        await manager.longPress(x, y);
+        await manager.automationInput().longPress(x, y);
         automation.invalidateRefs();
         return { pressed: { center: { x, y } } };
       }
@@ -145,7 +155,7 @@ export function createAutomationRoutes(manager: DeviceManager): AutomationRoutes
           // Give the keyboard time to open so the first characters are not lost.
           await new Promise((resolve) => setTimeout(resolve, TYPE_SETTLE_MS));
         }
-        await manager.typeText(value);
+        await manager.automationInput().typeText(value);
         automation.invalidateRefs();
         return { typed: value.length };
       }
