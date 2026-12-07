@@ -1,16 +1,38 @@
+<div align="center">
+
 # PhoneExplorer
 
+**Your phone, on your Mac. Live, at 60 fps, with a mouse and keyboard.**
+
 [![CI](https://github.com/DansiDanutz/PhoneExplorer/actions/workflows/ci.yml/badge.svg)](https://github.com/DansiDanutz/PhoneExplorer/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE)
+![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-black)
+![Electron](https://img.shields.io/badge/Electron-45-47848F?logo=electron&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
+![MCP](https://img.shields.io/badge/MCP-agent%20ready-b8f5d0)
 
-**Stage 01 — a desktop bridge for your phone.**
+<a href="docs/media/demo.mp4"><img src="docs/media/demo.gif" alt="30-second demo: the live phone mirror, typing on the phone from the Mac, then Desktop mode showing a 1920×1080 desktop from the phone" width="860"></a>
 
-PhoneExplorer puts an Android phone or iPhone on your desktop: a near-live screen, real
-touch control, the real Google Play / App Store listing, one place to install, and one
-click to launch. It is built with Electron, TypeScript and React, and it talks to phones
-through the open-source tools the platform already has — `adb`, `libimobiledevice`,
-`idb`, and a vendored scrcpy control server.
+<sub>30-second demo, recorded on a Galaxy S24+ over USB. <a href="docs/media/demo.mp4">Watch the full-quality MP4</a>.</sub>
 
-![PhoneExplorer showing a simulated Pixel 9 Pro, Google Play and the Discover panel](docs/screenshots/home.png)
+</div>
+
+PhoneExplorer puts an Android phone or iPhone on your desktop: a live 60 fps mirror you
+can click, scroll and type into, a 1920×1080 **Desktop mode** that turns the phone into a
+computer, the real Google Play / App Store listing, one place to install, and tools that
+let an AI agent test apps on the phone. It is built with Electron, TypeScript and React,
+and it talks to phones through the open-source tools the platform already has: `adb`,
+scrcpy, `libimobiledevice` and `idb`.
+
+## Highlights
+
+| | |
+| --- | --- |
+| **Live mirror**<br>scrcpy H.264 video decoded on the Mac's GPU with WebCodecs. Measured 58 fps on the phone screen, first frame in under a second. Click, drag, scroll and type straight into the phone. | ![Live mirror of an Android phone at 60 fps](docs/screenshots/live-mirror.png) |
+| **Desktop mode**<br>A second 1920×1080 display on the phone with a desktop launcher, windows, hover and right-click menus. Use the phone like a computer, full-window on your Mac. | ![Desktop mode showing a GitHub page on the phone's desktop](docs/screenshots/desktop-mode.png) |
+| **Agent automation**<br>Claude Code, Codex or any MCP client can read the screen as named elements, tap by text, wait, assert and run whole test flows, with screenshots as evidence. | ![PhoneExplorer with Google Play and the Discover panel](docs/screenshots/home.png) |
+
+Read more: [Live mirror and desktop mode](docs/MIRROR.md) · [Agent automation](docs/AUTOMATION.md) · [MCP setup](docs/MCP.md)
 
 > **The store stays on the phone.** PhoneExplorer deep-links the real listing and watches
 > the device's package list. It never asks for an Apple ID or Google password, never
@@ -41,7 +63,10 @@ is always a user action. No phone? A complete interactive demo phone runs locall
 | Capability | Android | iPhone |
 | --- | --- | --- |
 | Device discovery | `adb devices`, USB + Wi-Fi | `libimobiledevice` or `idb` |
-| Screen preview | `adb exec-out screencap` at 1–10 fps | `idb screenshot` or `idevicescreenshot` |
+| Live mirror | scrcpy H.264 + WebCodecs, ~60 fps | `idb screenshot` or `idevicescreenshot` |
+| Desktop mode | 1920×1080 virtual display with the desktop launcher | — |
+| Mac keyboard and clipboard | type, paste, copy back (scrcpy session) | — |
+| Agent automation (MCP) | snapshot, tap by text, wait, assert, flows | — |
 | Touch control | tap, drag, wheel/arrow scroll, long-press, pinch, Back/Home keys | tap, drag, wheel/arrow scroll, Back/Home edge swipes |
 | Screenshots | camera button on the phone margin / ⌘S, Library tab | same |
 | App understanding | one-click walkthrough of every workspace tab and overlay, saved as a Pages-style Artefacts document | same |
@@ -52,9 +77,34 @@ is always a user action. No phone? A complete interactive demo phone runs locall
 | Sideload | `adb install -r` (`.apk`) | `ideviceinstaller` / `devicectl` (signed `.ipa`) |
 | Demo phone | fully simulated Pixel | fully simulated iPhone |
 
-**Near-live, not video (yet).** Stage 01 captures screenshots at a configurable rate
-instead of decoding a video stream. It is enough to judge layouts, navigate the store and
-see an app open. A scrcpy video/WebCodecs pipeline is the first item on the roadmap.
+**Live video on Android.** Press **Live** above the phone for the scrcpy video mirror, or
+**Desktop** for a computer-sized screen. Both stream H.264 over one open scrcpy session,
+decoded by WebCodecs and drawn with WebGL; touch, keys and clipboard share that session.
+When no live session is running, the stage falls back to the screenshot preview
+(`adb exec-out screencap`, 1–10 fps), which is also what the demo phones and iPhone use.
+See [docs/MIRROR.md](docs/MIRROR.md) for modes, measured frame rates and the input map.
+
+### Agent automation
+
+An agent connected over MCP can work the phone like a tester: `phone_snapshot` lists what
+is on screen as short refs (`@e7 "Viber" [tap]`), `phone_tap_on` taps by text, ref or
+resource id, and `phone_run_flow` replays a whole journey and stops at the first failure
+with the screen's elements and a screenshot as evidence.
+
+```json
+[
+  { "launchApp": "com.android.settings" },
+  { "scrollUntilVisible": "About phone", "direction": "down" },
+  { "tapOn": "About phone" },
+  { "assertVisible": "Model" },
+  { "screenshot": "About phone" }
+]
+```
+
+The ideas come from [mobile-mcp](https://github.com/mobile-next/mobile-mcp),
+[agent-device](https://github.com/callstack/agent-device) and
+[Maestro](https://github.com/mobile-dev-inc/Maestro); an OCR fallback covers games and
+canvases the UI tree cannot see. Details: [docs/AUTOMATION.md](docs/AUTOMATION.md).
 
 ### The demo lab
 
@@ -206,6 +256,8 @@ Other screens: [app detail](docs/screenshots/app-detail.png) ·
 │ DeviceManager                                                        │
 │  ├─ AdbClient          → adb: devices, getprop, screencap, input, …   │
 │  ├─ IosBridge          → idb / libimobiledevice / devicectl           │
+│  ├─ scrcpy mirror      → H.264 video + input over one session         │
+│  ├─ PhoneAutomation    → snapshot, selectors, waits, flows (MCP)      │
 │  ├─ DemoDevice ×2      → deterministic SVG phone screens              │
 │  ├─ install watcher    → pm list packages / idb list-apps             │
 │  └─ preview engine     → PNG → nativeImage → JPEG → IPC               │
@@ -256,6 +308,8 @@ npm run e2e:gestures # guide, right-click Back, scroll/pinch fallbacks
 npm run e2e:library  # screenshot button, Library preview, delete, native-resolution PNG
 npm run e2e:phone-artefacts # device-only recording test (real Android, ffmpeg, Tesseract)
 npm run e2e:real     # Playwright + a fake adb: discovery, mirror, install, gestures, launch
+npm run e2e:mcp      # MCP bridge: auth, phone tools, flow validation
+npm run smoke:automation # device-only: snapshot, tap, flow on a real Android phone
 npm run showcase     # regenerate docs/showcase screenshots
 npm run icon        # rebuild build/icon.png + icon.icns
 npm run dist        # electron-builder: dmg + zip (macOS)
@@ -298,28 +352,36 @@ src/
       adb.ts                 adb wrapper + parsers
       ios.ts                 idb / libimobiledevice / devicectl bridge
       scrcpy-control.ts      control-only scrcpy session (multi-touch, pinch, scroll)
+      scrcpy-mirror.ts       live video session (phone screen or 1920×1080 desktop)
+      mirror-input.ts        mouse, wheel, keyboard and clipboard over scrcpy
+      automation/            snapshot refs, selectors, waits and flows for agents
+    bridge.ts · bridge-automation.ts   token-authenticated local bridge for MCP
       demo.ts                interactive simulated phones (SVG scene engine)
   preload/index.ts           contextBridge API
   renderer/                  React UI (no UI framework, hand-built design system)
+    components/LiveMirror.tsx live and desktop mirror, input, full-window mode
+    hooks/useMirrorStream.ts WebCodecs decoder and WebGL canvas
     components/Library.tsx   screenshot gallery, preview, reveal and delete
     components/Artefacts.tsx Pages-style walkthrough document
   shared/                    types, app catalog, phone models, store links, marks
 vendor/
   scrcpy-server              unmodified scrcpy 3.3.3 control server (Apache-2.0)
 scripts/
-  e2e.mjs · e2e-real.mjs · e2e-models.mjs · e2e-gestures.mjs · e2e-library.mjs
+  e2e.mjs · e2e-real.mjs · e2e-models.mjs · e2e-gestures.mjs · e2e-library.mjs · e2e-mcp.mjs
+  smoke-automation-real.mjs
   fake-adb.mjs · showcase.mjs · contact-sheet.mjs · make-icon.mjs · fixture-screen.mjs
-docs/                        architecture, research, screenshots
+mcp/                         MCP companion server for Claude Code, Codex and others
+docs/                        architecture, mirror, automation, MCP, screenshots, demo media
 ```
 
 ---
 
-## Limitations (Stage 01)
+## Limitations
 
-- **Preview is screenshot polling**, capped at 10 fps. Input is independent of the frame
-  rate, but visual feedback has a few hundred milliseconds of lag. Stage 02 will decode
-  scrcpy's H.264 stream with WebCodecs for 30–60 fps video. The scrcpy control channel is
-  already wired for multi-touch.
+- **Live video is Android-only.** The iPhone and the demo phones still use the screenshot
+  preview (up to 10 fps).
+- **Desktop mode needs a phone with a desktop launcher** (for example Samsung DeX). Other
+  phones show a plain second display.
 - **Pinch is Android-only.** It needs the scrcpy control channel; the iPhone bridge injects
   single touch, and WebDriverAgent-based pinch is future work.
 - **Demo gestures are simulated.** Swipe/wheel turn home pages or scroll the store; pinch
@@ -328,7 +390,7 @@ docs/                        architecture, research, screenshots
   scrcpy 3.3.3; single-touch input does not depend on it and always uses adb.
 - **Phone models are demo profiles.** They set name, OS, resolution and frame colour for
   the simulated device; they do not emulate a different OS or app runtime.
-- **No audio.** scrcpy audio forwarding is also a Stage 02 goal.
+- **No audio.** scrcpy audio forwarding is not wired yet.
 - **iPhone live capture** uses the same screenshot loop. A native CoreMediaIO/AVFoundation
   helper (the path QuickTime uses) is the next step; macOS 15's iPhone Mirroring has no
   public embedding API.
@@ -336,10 +398,10 @@ docs/                        architecture, research, screenshots
   platform design. The QR fallback covers phones where idb cannot open URLs.
 - **Notion, Slack and store metadata** in the catalog are illustrative. IDs can change;
   the real listing is always the phone's.
-- The Android pipeline is covered by the fake-adb E2E but has not been run against a
-  physical phone in this environment. The iPhone bridge was likewise validated against
-  its command contract, not hardware. See [docs/RESEARCH.md](docs/RESEARCH.md) for the
-  support matrix and how to contribute real-device logs.
+- The Android live mirror, desktop mode and automation were tested on a Galaxy S24+.
+  The iPhone bridge was validated against its command contract, not hardware. See
+  [docs/RESEARCH.md](docs/RESEARCH.md) for the support matrix and how to contribute
+  real-device logs.
 - Windows/Linux packaging is configured but macOS is the tested target.
 
 ---
@@ -353,9 +415,12 @@ what we deliberately did not, and licenses — is in [docs/RESEARCH.md](docs/RES
 - [Escrcpy](https://github.com/viarotel-org/escrcpy) — an Electron GUI over scrcpy; the
   clearest prior art for this product shape.
 - [QtScrcpy](https://github.com/barry-ran/QtScrcpy) — cross-platform GUI and key-mapping.
-- [@yume-chan/scrcpy](https://github.com/yume-chan/scrcpy) — TypeScript scrcpy protocol.
-  Stage 01 uses its control channel; the WebCodecs video path is planned for Stage 02.
-  The vendored `scrcpy-server` is unmodified scrcpy 3.3.3 (Apache-2.0).
+- [@yume-chan/scrcpy](https://github.com/yume-chan/scrcpy) — TypeScript scrcpy protocol
+  and the WebCodecs decoder behind the live mirror. The vendored `scrcpy-server` is
+  unmodified scrcpy 3.3.3 (Apache-2.0).
+- [mobile-mcp](https://github.com/mobile-next/mobile-mcp),
+  [agent-device](https://github.com/callstack/agent-device) and
+  [Maestro](https://github.com/mobile-dev-inc/Maestro) — the agent automation model.
 - [libimobiledevice](https://libimobiledevice.org) and [idb](https://github.com/facebook/idb)
   — the iPhone bridge.
 - [electron-vite](https://electron-vite.org) and
