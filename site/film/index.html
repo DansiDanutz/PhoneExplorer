@@ -12,7 +12,7 @@
   </head>
   <body>
     <!-- Cuts sit on the music's bar lines (bar = 2.162 s, first bar 0.09 s). -->
-    <div id="root" data-composition-id="main" data-start="0" data-duration="96" data-width="1920" data-height="1080">
+    <div id="root" data-composition-id="main" data-start="0" data-duration="108.97" data-width="1920" data-height="1080">
       <div id="hook" data-composition-id="hook" data-composition-src="compositions/hook.html"
         data-start="0" data-duration="8.74" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
       <div id="reveal" data-composition-id="reveal" data-composition-src="compositions/reveal.html"
@@ -25,13 +25,15 @@
         data-start="43.33" data-duration="19.46" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
       <div id="evidence" data-composition-id="evidence" data-composition-src="compositions/evidence.html"
         data-start="62.79" data-duration="10.81" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="capture" data-composition-id="capture" data-composition-src="compositions/capture.html"
+        data-start="73.6" data-duration="12.97" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
       <div id="payoff" data-composition-id="payoff" data-composition-src="compositions/payoff.html"
-        data-start="73.6" data-duration="10.81" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+        data-start="86.57" data-duration="10.81" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
       <div id="end" data-composition-id="end" data-composition-src="compositions/end.html"
-        data-start="84.41" data-duration="11.59" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+        data-start="97.38" data-duration="11.59" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
 
       <!-- Music bed: enters at the track's 16.19 s onset so its peak lands on the payoff (79.06 s). -->
-      <audio id="music" src="assets/music.mp3" data-start="0" data-duration="96" data-media-start="16.19"
+      <audio id="music" src="assets/music.mp3" data-start="0" data-duration="108.97" data-media-start="3.22"
         data-volume="0.5" data-fade-in="0.3" data-fade-out="3.2" data-track-index="10"></audio>
 
       <!-- Sound effects: each starts so its peak lands one frame after the picture. -->
@@ -65,12 +67,19 @@
       <audio id="sfx-cut-5" src="assets/sfx/whoosh1.mp3" data-start="62.31" data-duration="1.58" data-volume="0.6" data-track-index="12"></audio>
       <audio id="sfx-fail" src="assets/sfx/pop1.mp3" data-start="64.82" data-duration="0.58" data-volume="0.95" data-track-index="11"></audio>
       <audio id="sfx-cut-6" src="assets/sfx/whoosh2.mp3" data-start="73.02" data-duration="1.42" data-volume="0.6" data-track-index="12"></audio>
-      <audio id="sfx-riser" src="assets/sfx/riser.mp3" data-start="76.92" data-duration="5" data-volume="0.75" data-track-index="13"></audio>
-      <audio id="sfx-cut-7" src="assets/sfx/whoosh1.mp3" data-start="83.93" data-duration="1.58" data-volume="0.6" data-track-index="12"></audio>
-      <audio id="sfx-word-1" src="assets/sfx/pop1.mp3" data-start="84.98" data-duration="0.58" data-volume="0.8" data-track-index="11"></audio>
-      <audio id="sfx-word-2" src="assets/sfx/pop1.mp3" data-start="86.06" data-duration="0.58" data-volume="0.8" data-track-index="11"></audio>
-      <audio id="sfx-word-3" src="assets/sfx/pop1.mp3" data-start="87.14" data-duration="0.58" data-volume="0.9" data-track-index="11"></audio>
-      <audio id="sfx-cut-8" src="assets/sfx/whoosh2.mp3" data-start="88.16" data-duration="1.42" data-volume="0.55" data-track-index="12"></audio>
+      <audio id="sfx-type-4" src="assets/sfx/typing.mp3" data-start="74.5" data-duration="1.1" data-volume="0.5" data-track-index="11"></audio>
+      <audio id="sfx-out-1" src="assets/sfx/pop1.mp3" data-start="76.0" data-duration="0.58" data-volume="0.7" data-track-index="13"></audio>
+      <audio id="sfx-type-5" src="assets/sfx/typing.mp3" data-start="77.2" data-duration="1.1" data-volume="0.5" data-track-index="11"></audio>
+      <audio id="sfx-out-2" src="assets/sfx/pop1.mp3" data-start="78.9" data-duration="0.58" data-volume="0.7" data-track-index="13"></audio>
+      <audio id="sfx-type-6" src="assets/sfx/typing.mp3" data-start="80.4" data-duration="1.1" data-volume="0.5" data-track-index="11"></audio>
+      <audio id="sfx-out-3" src="assets/sfx/pop1.mp3" data-start="82.2" data-duration="0.58" data-volume="0.75" data-track-index="13"></audio>
+      <audio id="sfx-cut-6b" src="assets/sfx/whoosh1.mp3" data-start="86.06" data-duration="1.58" data-volume="0.6" data-track-index="12"></audio>
+      <audio id="sfx-riser" src="assets/sfx/riser.mp3" data-start="89.89" data-duration="5" data-volume="0.75" data-track-index="13"></audio>
+      <audio id="sfx-cut-7" src="assets/sfx/whoosh1.mp3" data-start="96.90" data-duration="1.58" data-volume="0.6" data-track-index="12"></audio>
+      <audio id="sfx-word-1" src="assets/sfx/pop1.mp3" data-start="97.95" data-duration="0.58" data-volume="0.8" data-track-index="11"></audio>
+      <audio id="sfx-word-2" src="assets/sfx/pop1.mp3" data-start="99.03" data-duration="0.58" data-volume="0.8" data-track-index="11"></audio>
+      <audio id="sfx-word-3" src="assets/sfx/pop1.mp3" data-start="100.11" data-duration="0.58" data-volume="0.9" data-track-index="11"></audio>
+      <audio id="sfx-cut-8" src="assets/sfx/whoosh2.mp3" data-start="101.13" data-duration="1.42" data-volume="0.55" data-track-index="12"></audio>
     </div>
     <script>
       window.__timelines = window.__timelines || {};

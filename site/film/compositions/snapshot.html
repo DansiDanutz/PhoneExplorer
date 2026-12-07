@@ -1,22 +1,22 @@
 <template>
   <style>
-    #root { position: absolute; inset: 0; overflow: hidden; background: #050506; font-family: Inter, sans-serif; color: #f2f2f2; }
-    #s-phone { position: absolute; left: 240px; top: 90px; width: 415px; height: 900px; border-radius: 44px; overflow: hidden; box-shadow: 0 0 0 12px #1b1d21; background: #000; }
+    #root { position: absolute; inset: 0; overflow: hidden; background: #07080a; font-family: Inter, sans-serif; color: #eef1f5; }
+    #s-phone { position: absolute; left: 240px; top: 90px; width: 415px; height: 900px; border-radius: 44px; overflow: hidden; box-shadow: 0 0 0 12px #1b2028; background: #000; }
     #s-phone img { width: 100%; height: 100%; display: block; }
     .s-tag { position: absolute; transform: translate(-50%, -50%); }
-    .s-tag span { display: block; padding: 2px 8px; border-radius: 10px; background: #f2f2f2; color: #050506; font-family: "JetBrains Mono", monospace; font-size: 28px; font-weight: 700; line-height: 1.15; white-space: nowrap; }
-    #s-tag-e12 span { background: #b8f5d0; }
+    .s-tag span { display: block; padding: 2px 8px; border-radius: 10px; background: #eef1f5; color: #07080a; font-family: "JetBrains Mono", monospace; font-size: 28px; font-weight: 700; line-height: 1.15; white-space: nowrap; }
+    #s-tag-e12 span { background: #d8ff63; }
     #s-head { position: absolute; left: 780px; top: 100px; width: 1000px; font-size: 72px; font-weight: 900; letter-spacing: -0.035em; line-height: 1.04; }
-    #s-head b { color: #b8f5d0; font-weight: 900; }
+    #s-head b { color: #d8ff63; font-weight: 900; }
     #s-code { position: absolute; left: 780px; top: 350px; width: 1000px; font-family: "JetBrains Mono", monospace; font-size: 28px; font-weight: 500; line-height: 52px; }
-    #s-call { color: #b8f5d0; font-size: 30px; }
-    #s-count { color: #8a8d92; }
+    #s-call { color: #d8ff63; font-size: 30px; }
+    #s-count { color: #8a93a1; }
     .s-row { white-space: pre; padding-left: 12px; border-radius: 8px; }
-    .s-ref { color: #f2f2f2; font-weight: 700; }
-    .s-dim { color: #8a8d92; }
+    .s-ref { color: #eef1f5; font-weight: 700; }
+    .s-dim { color: #8a93a1; }
     #s-row-e12 { position: relative; }
-    #s-mark { position: absolute; left: 0; top: 0; width: 100%; height: 52px; border-radius: 8px; background: rgba(184,245,208,0.16); box-shadow: inset 4px 0 0 #b8f5d0; }
-    #s-foot { position: absolute; left: 780px; top: 860px; width: 1000px; font-size: 36px; font-weight: 700; color: #a3a6ab; }
+    #s-mark { position: absolute; left: 0; top: 0; width: 100%; height: 52px; border-radius: 8px; background: rgba(216,255,99,0.16); box-shadow: inset 4px 0 0 #d8ff63; }
+    #s-foot { position: absolute; left: 780px; top: 860px; width: 1000px; font-size: 36px; font-weight: 700; color: #b6bec9; }
   </style>
   <div id="root" data-composition-id="snapshot" data-width="1920" data-height="1080">
     <div id="s-phone" data-layout-allow-overflow>

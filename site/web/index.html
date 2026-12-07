@@ -8,8 +8,8 @@
   <meta property="og:title" content="PhoneExplorer — your phone, on your Mac. Live.">
   <meta property="og:description" content="A 60 fps live mirror, a 1920×1080 desktop mode and agent automation over MCP. Open source.">
   <meta property="og:image" content="/assets/film-poster.jpg">
-  <meta name="theme-color" content="#050506">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='14' y='4' width='36' height='56' rx='9' fill='%23b8f5d0'/%3E%3Crect x='19' y='10' width='26' height='40' rx='4' fill='%23050506'/%3E%3C/svg%3E">
+  <meta name="theme-color" content="#07080a">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='14' y='4' width='36' height='56' rx='9' fill='%23d8ff63'/%3E%3Crect x='19' y='10' width='26' height='40' rx='4' fill='%2307080a'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
@@ -23,6 +23,7 @@
       <a href="#film">Film</a>
       <a href="#features">Features</a>
       <a href="#agents">Agents</a>
+      <a href="#all">Everything</a>
       <a href="#start">Get started</a>
       <a class="nav-cta" href="https://github.com/DansiDanutz/PhoneExplorer">GitHub</a>
     </nav>
@@ -69,13 +70,13 @@
 
     <section id="film" class="film" aria-labelledby="film-title">
       <div class="section-head">
-        <p class="kicker">The film · 96 s · sound on</p>
+        <p class="kicker">The film · 109 s · sound on</p>
         <h2 id="film-title">Why your AI agent needs a phone it can read</h2>
         <p>One real test, start to finish: an agent checks that 12 × 42 = 504 on a Galaxy S24+. Every ref, step time and error in the film comes from that run.</p>
       </div>
       <div class="film-stage">
         <div class="film-frame reveal-3d">
-          <video src="/assets/film.mp4" poster="/assets/film-poster.jpg" width="1280" height="720" controls playsinline preload="metadata" aria-label="96-second film: why PhoneExplorer is good for AI agents, with music"></video>
+          <video src="/assets/film.mp4" poster="/assets/film-poster.jpg" width="1280" height="720" controls playsinline preload="metadata" aria-label="109-second film: why PhoneExplorer is good for AI agents, with music"></video>
         </div>
       </div>
       <ol class="loop" aria-label="Why it works for agents">
@@ -128,6 +129,84 @@
         </div>
         <figure class="feature-shot tilt-card"><img src="/assets/agent.webp" width="1440" height="920" loading="lazy" alt="PhoneExplorer with the Discover panel and Google Play"></figure>
       </article>
+
+      <article id="capture" class="feature feature-flip reveal-3d">
+        <div class="feature-text">
+          <span class="feature-num">04</span>
+          <h3>Screenshots, recordings and Artefacts</h3>
+          <p>Every run leaves something you can open. Screenshots land in a dated Library folder. A recording keeps the phone's own video plus a full-resolution screenshot every two seconds. Artefacts turns any set of screenshots into a Pages-style document.</p>
+          <ul class="ticks"><li>⌘S, the camera button or <code>phone_screenshot</code></li><li>Record: <code>screenrecord</code> video, key frames and OCR labels for each screen</li><li>Artefacts from a recording or from screenshots you pick</li></ul>
+          <p class="proof">Real agent run: one 30.8 s recording became 41 Library screenshots and a “Calculator check” document.</p>
+        </div>
+        <figure class="feature-shot tilt-card"><img src="/assets/artefacts.webp" width="1440" height="920" loading="lazy" alt="Artefacts tab with the Calculator check document an agent just created"></figure>
+      </article>
+    </section>
+
+    <section id="all" class="all" aria-labelledby="all-title">
+      <div class="section-head">
+        <p class="kicker">Everything it does</p>
+        <h2 id="all-title">The whole toolkit</h2>
+        <p>Android is fully wired. iPhone works through the open-source iOS bridge. No phone? The demo lab runs a complete simulated one.</p>
+      </div>
+      <div class="all-grid">
+        <div class="all-group reveal-3d">
+          <h3>See and control</h3>
+          <ul>
+            <li><b>Live mirror</b> scrcpy H.264 on the Mac's GPU, 58 fps</li>
+            <li><b>Desktop mode</b> a 1920×1080 second display with windows and menus</li>
+            <li><b>Touch</b> tap, drag, scroll, long-press, pinch, Back and Home</li>
+            <li><b>Keyboard and clipboard</b> type and paste from the Mac, copy back</li>
+            <li><b>Control pill</b> Recents, volume, power, zoom and a gesture guide</li>
+            <li><b>Focus mode</b> hides both rails; Esc returns</li>
+          </ul>
+        </div>
+        <div class="all-group reveal-3d">
+          <h3>Apps</h3>
+          <ul>
+            <li><b>Discover</b> search a catalog and open the real store listing</li>
+            <li><b>Install detection</b> Get flips to Open when the package appears</li>
+            <li><b>Installed</b> every app on the device, one click to launch</li>
+            <li><b>Sideload</b> <code>.apk</code> over adb, signed <code>.ipa</code> on iPhone</li>
+            <li><b>Activity</b> a timestamped log of every command</li>
+          </ul>
+        </div>
+        <div class="all-group reveal-3d">
+          <h3>Capture</h3>
+          <ul>
+            <li><b>Screenshots</b> ⌘S into a dated Library you can preview and reveal</li>
+            <li><b>Recording</b> phone video plus a screenshot every two seconds</li>
+            <li><b>Artefacts</b> Pages-style documents from recordings or picked shots</li>
+            <li><b>Auto walkthrough</b> taps through GGPoker’s tabs while it records</li>
+          </ul>
+        </div>
+        <div class="all-group reveal-3d">
+          <h3>Agents</h3>
+          <ul>
+            <li><b>MCP server</b> for Claude Code, Codex and any MCP client</li>
+            <li><b>Snapshot</b> the screen as refs like <code>@e12 Button "×"</code></li>
+            <li><b>Tap, wait, assert</b> by text, ref or resource id, with OCR fallback</li>
+            <li><b>Flows</b> up to 60 steps, stopping at the first failure with evidence</li>
+            <li><b>Mac automation</b> 67 <code>desktop_*</code> tools on the same connection</li>
+          </ul>
+        </div>
+        <div class="all-group reveal-3d">
+          <h3>No phone needed</h3>
+          <ul>
+            <li><b>Demo lab</b> a simulated Pixel and iPhone with a working store</li>
+            <li><b>Phone models</b> 18 built-in profiles plus your own custom phone</li>
+            <li><b>iPhone web preview</b> your site in real WebKit, 54 iPhone profiles</li>
+            <li><b>Themes</b> three wallpaper presets for the stage</li>
+          </ul>
+        </div>
+        <div class="all-group reveal-3d">
+          <h3>Your accounts stay yours</h3>
+          <ul>
+            <li><b>The store stays on the phone</b> no Apple ID or Google password, ever</li>
+            <li><b>Local bridge</b> agent access is token-protected and stays on your Mac</li>
+            <li><b>Open source</b> MIT licensed</li>
+          </ul>
+        </div>
+      </div>
     </section>
 
     <section class="demo" aria-labelledby="demo-title">

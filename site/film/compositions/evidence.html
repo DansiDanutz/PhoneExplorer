@@ -1,23 +1,23 @@
 <template>
   <style>
-    #root { position: absolute; inset: 0; overflow: hidden; background: #050506; font-family: Inter, sans-serif; color: #f2f2f2; }
+    #root { position: absolute; inset: 0; overflow: hidden; background: #07080a; font-family: Inter, sans-serif; color: #eef1f5; }
     #e-head { position: absolute; left: 100px; top: 80px; width: 1100px; font-size: 72px; font-weight: 900; letter-spacing: -0.035em; line-height: 1.04; }
-    #e-head b { color: #ff6b5e; font-weight: 900; }
-    #e-card { position: absolute; left: 100px; top: 250px; width: 1100px; padding: 34px 40px; border-radius: 22px; background: #111316; box-shadow: inset 4px 0 0 #ff6b5e; font-family: "JetBrains Mono", monospace; font-size: 28px; font-weight: 500; line-height: 52px; }
+    #e-head b { color: #ff6b6b; font-weight: 900; }
+    #e-card { position: absolute; left: 100px; top: 250px; width: 1100px; padding: 34px 40px; border-radius: 22px; background: #0d1014; box-shadow: inset 4px 0 0 #ff6b6b; font-family: "JetBrains Mono", monospace; font-size: 28px; font-weight: 500; line-height: 52px; }
     #e-step { display: flex; justify-content: space-between; font-size: 32px; font-weight: 700; }
-    #e-fail { color: #ff6b5e; }
-    #e-msg { margin-top: 14px; color: #f2f2f2; }
-    #e-vis { color: #8a8d92; }
-    .e-row { white-space: pre; padding-left: 12px; border-radius: 8px; color: #c9cbcf; }
-    #e-row-e4 { position: relative; isolation: isolate; color: #050506; font-weight: 700; }
-    #e-hl { position: absolute; inset: 0; border-radius: 8px; background: #b8f5d0; z-index: -1; }
+    #e-fail { color: #ff6b6b; }
+    #e-msg { margin-top: 14px; color: #eef1f5; }
+    #e-vis { color: #8a93a1; }
+    .e-row { white-space: pre; padding-left: 12px; border-radius: 8px; color: #b6bec9; }
+    #e-row-e4 { position: relative; isolation: isolate; color: #07080a; font-weight: 700; }
+    #e-hl { position: absolute; inset: 0; border-radius: 8px; background: #d8ff63; z-index: -1; }
     #e-row-e4 span { position: relative; }
-    .e-more { color: #8a8d92; padding-left: 12px; }
-    #e-note { position: absolute; left: 100px; top: 900px; width: 1100px; font-size: 36px; font-weight: 700; color: #a3a6ab; }
-    #e-phone { position: absolute; left: 1360px; top: 90px; width: 397px; height: 860px; border-radius: 42px; overflow: hidden; box-shadow: 0 0 0 12px #1b1d21; background: #000; }
+    .e-more { color: #8a93a1; padding-left: 12px; }
+    #e-note { position: absolute; left: 100px; top: 900px; width: 1100px; font-size: 36px; font-weight: 700; color: #b6bec9; }
+    #e-phone { position: absolute; left: 1360px; top: 90px; width: 397px; height: 860px; border-radius: 42px; overflow: hidden; box-shadow: 0 0 0 12px #1b2028; background: #000; }
     #e-phone img { width: 100%; height: 100%; display: block; }
-    #e-box { position: absolute; left: 230px; top: 160px; width: 160px; height: 76px; border-radius: 14px; border: 5px solid #b8f5d0; }
-    #e-cap { position: absolute; left: 1360px; top: 978px; width: 420px; font-size: 28px; font-weight: 700; color: #8a8d92; }
+    #e-box { position: absolute; left: 230px; top: 160px; width: 160px; height: 76px; border-radius: 14px; border: 5px solid #d8ff63; }
+    #e-cap { position: absolute; left: 1360px; top: 978px; width: 420px; font-size: 28px; font-weight: 700; color: #8a93a1; }
   </style>
   <div id="root" data-composition-id="evidence" data-width="1920" data-height="1080">
     <div id="e-head">When it <b>fails</b>, it shows you why.</div>

@@ -1,19 +1,19 @@
 <template>
   <style>
-    #root { position: absolute; inset: 0; overflow: hidden; background: #050506; font-family: Inter, sans-serif; color: #f2f2f2; }
+    #root { position: absolute; inset: 0; overflow: hidden; background: #07080a; font-family: Inter, sans-serif; color: #eef1f5; }
     #f-head { position: absolute; left: 100px; top: 80px; width: 1100px; font-size: 72px; font-weight: 900; letter-spacing: -0.035em; line-height: 1.04; }
-    #f-head b { color: #b8f5d0; font-weight: 900; }
+    #f-head b { color: #d8ff63; font-weight: 900; }
     #f-screen { position: absolute; left: 100px; top: 230px; width: 1080px; height: 690px; border-radius: 18px; overflow: hidden; box-shadow: 0 0 0 2px #26292e, 0 30px 70px rgba(0,0,0,0.6); background: #0d0e10; }
     #f-still, #f-video { position: absolute; left: 0; top: 0; width: 1080px; height: 690px; object-fit: cover; display: block; }
-    #f-speed { position: absolute; left: 100px; top: 940px; font-size: 28px; font-weight: 700; color: #8a8d92; }
+    #f-speed { position: absolute; left: 100px; top: 940px; font-size: 28px; font-weight: 700; color: #8a93a1; }
     #f-list { position: absolute; left: 1250px; top: 230px; width: 580px; font-family: "JetBrains Mono", monospace; font-size: 28px; font-weight: 500; }
-    #f-list-head { font-family: Inter, sans-serif; font-size: 30px; font-weight: 700; color: #b8f5d0; margin-bottom: 10px; }
+    #f-list-head { font-family: Inter, sans-serif; font-size: 30px; font-weight: 700; color: #d8ff63; margin-bottom: 10px; }
     .f-row { display: flex; align-items: center; height: 56px; }
     .f-box { position: relative; width: 34px; height: 34px; border-radius: 9px; border: 3px solid #3a3d42; margin-right: 18px; flex: none; }
-    .f-tick { position: absolute; inset: -3px; border-radius: 9px; background: #b8f5d0; color: #050506; font-family: Inter, sans-serif; font-size: 26px; font-weight: 900; line-height: 34px; text-align: center; }
+    .f-tick { position: absolute; inset: -3px; border-radius: 9px; background: #d8ff63; color: #07080a; font-family: Inter, sans-serif; font-size: 26px; font-weight: 900; line-height: 34px; text-align: center; }
     .f-cmd { flex: 1; white-space: pre; }
-    .f-ms { color: #8a8d92; }
-    #f-result { position: absolute; left: 1250px; top: 860px; width: 580px; padding: 18px 24px; border-radius: 16px; background: #b8f5d0; color: #050506; font-size: 36px; font-weight: 900; letter-spacing: -0.01em; }
+    .f-ms { color: #8a93a1; }
+    #f-result { position: absolute; left: 1250px; top: 860px; width: 580px; padding: 18px 24px; border-radius: 16px; background: #d8ff63; color: #07080a; font-size: 36px; font-weight: 900; letter-spacing: -0.01em; }
   </style>
   <div id="root" data-composition-id="flow" data-width="1920" data-height="1080">
     <div id="f-head">Then it runs the <b>whole test</b>.</div>
