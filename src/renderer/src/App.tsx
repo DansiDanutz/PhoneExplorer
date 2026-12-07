@@ -294,7 +294,7 @@ export default function App(): React.ReactElement {
     const candidates = direct.length >= 3 ? direct : shots;
     for (const shot of candidates.slice(0, 80)) {
       if (sections.length >= 24) break;
-      const boxes = await actions.ocrScreenshot(shot.id);
+      const boxes = await actions.ocrScreenshot(shot.id).catch(() => []);
       const tokens = new Set(
         boxes
           .flatMap((box) => box.text.toLowerCase().split(/\s+/))

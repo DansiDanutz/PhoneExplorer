@@ -156,9 +156,9 @@ try {
   const required = [
     'devices -l',
     'exec-out screencap -p',
-    'shell am start -a android.intent.action.VIEW -d market://details?id=com.spotify.music',
+    'shell am start -a android.intent.action.VIEW -d \'market://details?id=com.spotify.music\'',
     'shell monkey -p com.spotify.music -c android.intent.category.LAUNCHER 1',
-    'shell am start -a android.intent.action.VIEW -d market://search?q=Notion',
+    'shell am start -a android.intent.action.VIEW -d \'market://search?q=Notion\'',
     'shell input tap 540 1200',
     'shell input swipe 540 1200',
     'shell input swipe 886 1200 194 1200 320',

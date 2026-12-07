@@ -166,6 +166,16 @@ function artefactHtml(input: ArtefactInput, createdAt: number): string {
 </html>`;
 }
 
+/** Input actions that throw on failure, for agent automation. */
+export interface AutomationInput {
+  tap(nx: number, ny: number): Promise<void>;
+  longPress(nx: number, ny: number, durationMs?: number): Promise<void>;
+  swipe(x1: number, y1: number, x2: number, y2: number, durationMs?: number): Promise<void>;
+  press(key: KeyAction): Promise<void>;
+  typeText(text: string): Promise<void>;
+  openApp(packageId: string): Promise<void>;
+}
+
 export interface ManagerOptions {
   dataDir: string;
   version: string;
@@ -1124,7 +1134,7 @@ export class DeviceManager {
   // Native control session
   // -------------------------------------------------------------------------
 
-  private scrcpyServerPath(): string {
+  scrcpyServerPath(): string {
     return app.isPackaged
       ? join(process.resourcesPath, 'scrcpy-server')
       : join(app.getAppPath(), 'vendor', 'scrcpy-server');
@@ -1321,6 +1331,11 @@ export class DeviceManager {
       }
     }
     const shots: Screenshot[] = [];
+    // Choose recent captures before decoding thumbnails; directory order puts old dates first.
+    files.sort((a, b) =>
+      (byId.get(b.id)?.createdAt ?? b.stat.mtimeMs) -
+      (byId.get(a.id)?.createdAt ?? a.stat.mtimeMs),
+    );
     for (const file of files.slice(0, 160)) {
       const meta = byId.get(file.id) ?? {
         id: file.id,
@@ -1646,6 +1661,109 @@ export class DeviceManager {
     }
     if (nodes.length === 0) throw new Error('The phone returned an empty UI tree.');
     return nodes;
+  }
+
+  /** Raw PNG of the real Android screen, without touching the Library. */
+  private async androidScreencap(): Promise<Buffer> {
+    const device = this.activeDevice;
+    if (!device || device.platform !== 'android' || device.isDemo) {
+      throw new Error('Connect a real Android phone to read its screen.');
+    }
+    const result = await this.adb.run(['-s', device.serial, 'exec-out', 'screencap', '-p'], 20_000);
+    if (result.stdout.length < 1_000) throw new Error('The phone returned an empty screenshot.');
+    return result.stdout;
+  }
+
+  /** OCR of what is on screen right now; used when the UI tree hides text. */
+  async ocrCurrentScreen(): Promise<OcrBox[]> {
+    const png = await this.androidScreencap();
+    const image = nativeImage.createFromBuffer(png);
+    if (image.isEmpty()) throw new Error('The phone screenshot could not be decoded for OCR.');
+    const path = join(app.getPath('temp'), `phoneexplorer-ocr-${process.pid}-${Date.now()}.png`);
+    await fs.writeFile(path, png);
+    try {
+      const size = image.getSize();
+      return await this.ocr.recognize(path, size.width, size.height);
+    } finally {
+      await fs.rm(path, { force: true }).catch(() => undefined);
+    }
+  }
+
+  /**
+   * A downscaled JPEG of the live screen for an agent to look at. It is not
+   * saved to the Library, so looping agents do not flood the user's folders.
+   */
+  async viewScreen(maxWidth: number): Promise<{ image: string; width: number; height: number }> {
+    const image = nativeImage.createFromBuffer(await this.androidScreencap());
+    if (image.isEmpty()) throw new Error('The phone screenshot could not be decoded.');
+    const size = image.getSize();
+    const scaled = size.width > maxWidth ? image.resize({ width: maxWidth, quality: 'good' }) : image;
+    const out = scaled.getSize();
+    return {
+      image: `data:image/jpeg;base64,${scaled.toJPEG(70).toString('base64')}`,
+      width: out.width,
+      height: out.height,
+    };
+  }
+
+  /** Open a web URL or app deep link on the active phone. Throws on failure. */
+  async openUrlOnPhone(url: string): Promise<void> {
+    const device = this.activeDevice;
+    if (!device || device.isDemo) throw new Error('Connect a real phone to open links.');
+    if (device.platform === 'android') await this.adb.openUrl(device.serial, url);
+    else await this.ios.openUrl(device.serial, url);
+    this.log('info', 'Link opened', url);
+  }
+
+  /**
+   * Input for agent automation. The UI handlers (tap, swipe, …) report
+   * failures as toasts; these throw instead, so a flow stops at the step that
+   * failed rather than reporting it as passed.
+   */
+  automationInput(): AutomationInput {
+    const androidDevice = (): DeviceInfo => {
+      const device = this.activeDevice;
+      if (!device || device.isDemo || device.platform !== 'android') {
+        throw new Error('Automation needs a connected Android phone.');
+      }
+      if (!device.capabilities.input) throw new Error(`${device.name} does not accept input.`);
+      return device;
+    };
+    return {
+      tap: async (nx, ny) => {
+        const device = androidDevice();
+        const point = this.toDevicePoint(nx, ny);
+        await this.adb.tap(device.serial, point.x, point.y);
+      },
+      longPress: async (nx, ny, durationMs = 700) => {
+        const device = androidDevice();
+        const point = this.toDevicePoint(nx, ny);
+        await this.adb.swipe(device.serial, point.x, point.y, point.x, point.y, durationMs);
+      },
+      swipe: async (x1, y1, x2, y2, durationMs = 320) => {
+        const device = androidDevice();
+        const start = this.toDevicePoint(x1, y1);
+        const end = this.toDevicePoint(x2, y2);
+        await this.adb.swipe(device.serial, start.x, start.y, end.x, end.y, durationMs);
+      },
+      press: async (key) => {
+        await this.adb.key(androidDevice().serial, KEYCODES[key]);
+      },
+      typeText: async (text) => {
+        await this.adb.typeText(androidDevice().serial, text);
+      },
+      openApp: async (packageId) => {
+        const device = androidDevice();
+        const catalog = CATALOG.find((app) => app.id === packageId) ?? findAppByPackage(packageId);
+        await this.adb.launch(device.serial, catalog?.androidPackage ?? packageId);
+      },
+    };
+  }
+
+  /** Identifies the active device, so cached element refs can be tied to it. */
+  activeDeviceKey(): string | null {
+    const device = this.activeDevice;
+    return device ? `${device.id}:${device.serial}` : null;
   }
 
   async captureScreenshot(request: ScreenshotRequest): Promise<Screenshot> {

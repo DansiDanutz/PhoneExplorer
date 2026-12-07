@@ -5,6 +5,7 @@ import {
   parsePackageList,
   parseWmSize,
   prettyPackageName,
+  shellQuote,
 } from '../adb';
 
 describe('adb output parsers', () => {
@@ -47,5 +48,19 @@ describe('adb output parsers', () => {
   it('prettifies unknown package names', () => {
     expect(prettyPackageName('com.example.field_notes')).toBe('Field Notes');
     expect(prettyPackageName('com.acme.coolApp')).toBe('Cool App');
+  });
+});
+
+describe('shellQuote', () => {
+  it('wraps a value in single quotes for the device shell', () => {
+    expect(shellQuote('https://example.com/?a=1&b=2')).toBe("'https://example.com/?a=1&b=2'");
+  });
+
+  it('neutralises command substitution and separators', () => {
+    expect(shellQuote('x;reboot $(id) `id`')).toBe("'x;reboot $(id) `id`'");
+  });
+
+  it('escapes embedded single quotes', () => {
+    expect(shellQuote("it's")).toBe("'it'\\''s'");
   });
 });

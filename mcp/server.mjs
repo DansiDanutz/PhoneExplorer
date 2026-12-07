@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import readline from 'node:readline';
+import { automationTools, callAutomationTool } from './automation-tools.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const bridgeCandidates = [
@@ -37,7 +38,7 @@ async function bridgeInfo() {
   );
 }
 
-async function bridgeRequest(method, path, body) {
+async function bridgeRequest(method, path, body, timeoutMs = 60_000) {
   const info = await bridgeInfo();
   const response = await fetch(`http://127.0.0.1:${info.port}${path}`, {
     method,
@@ -46,7 +47,7 @@ async function bridgeRequest(method, path, body) {
       ...(body ? { 'content-type': 'application/json' } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(60_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   const payload = await response.json().catch(() => ({ ok: false, error: 'Invalid bridge response.' }));
   if (!response.ok || payload.ok === false) {
@@ -318,7 +319,7 @@ const localTools = [
 ];
 
 const desktopClient = await startAgentDesktop().catch(() => null);
-const tools = [...localTools];
+const tools = [...localTools, ...automationTools];
 if (desktopClient) {
   desktop = desktopClient;
   tools.push(...desktopClient.tools);
@@ -329,6 +330,8 @@ async function callTool(name, args) {
     if (!desktop) throw new Error('agent-desktop is not available. Install it and restart PhoneExplorer.');
     return desktop.call(name, args);
   }
+  const automated = await callAutomationTool(name, args, { bridgeRequest, textResult, imageResult });
+  if (automated) return automated;
   switch (name) {
     case 'phone_status':
       return textResult(await bridgeRequest('GET', '/v1/status'));

@@ -1,3 +1,4 @@
+import type { MirrorEvent, MirrorInput, MirrorMode } from './mirror-keys';
 /**
  * Types shared between the Electron main process, the preload bridge and the
  * React renderer. Keep this module free of Node and DOM imports.
@@ -349,6 +350,10 @@ export type ServerEvent =
   | { type: 'preview'; active: boolean; reason?: string };
 
 export interface PhoneAPI {
+  mirrorStart(mode: MirrorMode): Promise<{ mode: MirrorMode }>;
+  mirrorStop(): Promise<void>;
+  mirrorInput(input: MirrorInput): void;
+  onMirror(listener: (event: MirrorEvent) => void): () => void;
   webModels(): Promise<string[]>;
   openWebPreview(url: string, model: string): Promise<void>;
   getState(): Promise<AppState>;

@@ -263,7 +263,9 @@ export class AdbClient {
   async openUrl(serial: string, url: string): Promise<void> {
     const out = await this.text(
       serial,
-      ['shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', url],
+      // `adb shell` re-parses arguments on the device; quote the URL so `&`,
+      // `;` or `$(…)` inside it can never become extra shell commands.
+      ['shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', shellQuote(url)],
       15_000,
     );
     if (/Error:|Exception|not found/i.test(out) && !/Starting:/i.test(out)) {
@@ -359,6 +361,11 @@ export class AdbClient {
       // ignore
     }
   }
+}
+
+/** Quote a value for the Android device shell that `adb shell` invokes. */
+export function shellQuote(value: string): string {
+  return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 export function parseGetprop(raw: string): Record<string, string> {
