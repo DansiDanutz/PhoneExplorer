@@ -119,6 +119,9 @@ export function createAutomationRoutes(manager: DeviceManager): AutomationRoutes
   };
 
   const run = async (path: string, input: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    // Reject malformed or unsafe requests before looking for a phone.
+    const flow = path === '/v1/flow' ? parseFlow(input.steps) : null;
+    const url = path === '/v1/open-url' ? validateUrl(input.url) : null;
     requireDevice();
     switch (path) {
       case '/v1/snapshot': {
@@ -176,11 +179,11 @@ export function createAutomationRoutes(manager: DeviceManager): AutomationRoutes
           maxSwipes: boundedInt(input.maxSwipes, 'maxSwipes', 1, 30, DEFAULT_MAX_SWIPES),
         });
       case '/v1/open-url':
-        await manager.openUrlOnPhone(validateUrl(input.url));
+        await manager.openUrlOnPhone(url as string);
         automation.invalidateRefs();
         return { opened: true };
       case '/v1/flow':
-        return { report: await automation.runFlow(parseFlow(input.steps)) };
+        return { report: await automation.runFlow(flow as NonNullable<typeof flow>) };
       case '/v1/view':
         return await manager.viewScreen(
           boundedInt(input.maxWidth, 'maxWidth', VIEW_MIN_WIDTH, VIEW_MAX_WIDTH, VIEW_DEFAULT_WIDTH),
