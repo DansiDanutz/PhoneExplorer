@@ -5623,7 +5623,7 @@ button.phone-side--record.is-recording:hover {
   box-shadow: 0 0 0 6px #0b0b0c, 0 0 0 7px var(--line), 0 24px 60px rgba(0, 0, 0, 0.45);
 }
 .mirror.is-desktop .mirror-canvas {
-  width: 100%;
+  width: auto;
   height: auto;
   border-radius: var(--radius-md, 10px);
   box-shadow: 0 0 0 1px var(--line), 0 24px 60px rgba(0, 0, 0, 0.4);
@@ -5658,4 +5658,21 @@ button.phone-side--record.is-recording:hover {
   pointer-events: none;
   resize: none;
   overflow: hidden;
+}
+
+/* Desktop mirror filling the whole app window. */
+.mirror.is-filled {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  padding: 8px;
+  background: #050506;
+}
+.mirror.is-filled .mirror-canvas {
+  border-radius: 6px;
+  box-shadow: none;
+}
+.mirror.is-filled .mirror-bar {
+  /* Clear the macOS window buttons in the top-left corner. */
+  margin-left: 72px;
 }

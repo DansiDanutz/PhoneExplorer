@@ -1,4 +1,5 @@
-import { useEffect, useRef, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { createPortal } from 'react-dom';
 import { androidKeyFor, metaStateFor, type MirrorInput, type MirrorMode } from '@shared/mirror-keys';
 import { useMirrorStream } from '../hooks/useMirrorStream';
 import { Icon } from '../lib/icons';
@@ -30,6 +31,16 @@ export function LiveMirror({ mode, deviceName, onClose }: LiveMirrorProps): Reac
   const sizeRef = useRef(stream.size);
   sizeRef.current = stream.size;
   const desktop = mode === 'desktop';
+  // Desktop mode opens filling the whole window; the phone screen stays in the stage.
+  const [filled, setFilled] = useState(desktop);
+
+  // Filling moves the view to <body>, so carry the live canvas into the new host.
+  useEffect(() => {
+    const host = hostRef.current;
+    const canvas = stream.canvas;
+    if (host && canvas && canvas.parentElement !== host) host.prepend(canvas);
+    keyboardRef.current?.focus({ preventScroll: true });
+  }, [filled, stream.canvas]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -179,8 +190,8 @@ export function LiveMirror({ mode, deviceName, onClose }: LiveMirrorProps): Reac
           ? 'The mirror stopped.'
           : null;
 
-  return (
-    <div className={`mirror ${desktop ? 'is-desktop' : 'is-phone'}`} data-status={stream.status}>
+  const view = (
+    <div className={`mirror ${desktop ? 'is-desktop' : 'is-phone'}${filled ? ' is-filled' : ''}`} data-status={stream.status}>
       <div className="mirror-bar">
         <span className={`live-dot ${stream.status === 'live' ? 'is-live' : ''}`} />
         <span className="mono-label">
@@ -190,6 +201,16 @@ export function LiveMirror({ mode, deviceName, onClose }: LiveMirrorProps): Reac
         <span className="mirror-hint">
           {desktop ? 'Mouse, right-click, wheel and keyboard work like a computer' : 'Click to tap · right-click for Back · type to the phone'}
         </span>
+        <button
+          type="button"
+          className="icon-btn icon-btn-sm"
+          onClick={() => setFilled((value) => !value)}
+          aria-pressed={filled}
+          aria-label={filled ? 'Show the mirror in the stage' : 'Fill the window'}
+          title={filled ? 'Show the mirror in the stage' : 'Fill the window'}
+        >
+          <Icon name={filled ? 'minimize' : 'maximize'} size={15} />
+        </button>
         <button type="button" className="icon-btn icon-btn-sm" onClick={onClose} aria-label="Stop live mirror" title="Stop live mirror">
           <Icon name="x" size={15} />
         </button>
@@ -213,4 +234,5 @@ export function LiveMirror({ mode, deviceName, onClose }: LiveMirrorProps): Reac
       />
     </div>
   );
+  return filled ? createPortal(view, document.body) : view;
 }
