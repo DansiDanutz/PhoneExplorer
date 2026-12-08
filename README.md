@@ -17,7 +17,7 @@
 <sub>30-second demo, recorded on a Galaxy S24+ over USB. <a href="docs/media/demo.mp4">Watch the full-quality MP4</a>.</sub>
 
 <!-- download:start -->
-<a href="https://github.com/DansiDanutz/PhoneExplorer/stargazers"><img src="https://img.shields.io/badge/Download%20for%20Mac-unlocks%20at%20100%20%E2%98%85-1b2028?style=for-the-badge&logo=apple&logoColor=white" alt="Download for Mac: unlocks at 100 GitHub stars"></a>
+<a href="https://github.com/DansiDanutz/PhoneExplorer/stargazers"><img src="docs/media/download-locked.svg" width="346" height="48" alt="Download for Mac: unlocks at 100 GitHub stars"></a>
 
 <sub>The Mac download unlocks when the repo reaches <b>100 stars</b>. <a href="https://github.com/DansiDanutz/PhoneExplorer/stargazers">Star it</a> to get there sooner, or build it yourself from the <a href="#quick-start">Quick start</a>.</sub>
 <!-- download:end -->
@@ -35,9 +35,9 @@ scrcpy, `libimobiledevice` and `idb`.
 
 ## The film
 
-[![The 109-second PhoneExplorer film: an AI agent tests a calculator on a real phone](docs/media/film-poster.jpg)](docs/media/film.mp4)
+[![The 109-second PhoneExplorer film: an AI agent tests a calculator on a real phone](docs/media/film-poster.jpg)](https://phoneexplorerapp.vercel.app/#film)
 
-**[Watch the film (109 s, sound on)](docs/media/film.mp4)** or [on the website](https://phoneexplorerapp.vercel.app/#film).
+**[Watch the film (109 s, sound on)](https://phoneexplorerapp.vercel.app/#film)** or [download the MP4](https://github.com/DansiDanutz/PhoneExplorer/raw/main/docs/media/film.mp4).
 It follows one real test from start to finish: an agent checks that 12 × 42 = 504 on a
 Galaxy S24+. It reads the screen as named elements, taps by name, runs the whole flow,
 shows the evidence when an assertion fails, and saves screenshots, a recording and an
