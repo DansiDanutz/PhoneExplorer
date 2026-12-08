@@ -35,9 +35,9 @@ scrcpy, `libimobiledevice` and `idb`.
 
 ## The film
 
-[![The 109-second PhoneExplorer film: an AI agent tests a calculator on a real phone](docs/media/film-poster.jpg)](docs/media/film.mp4)
+[![The 109-second PhoneExplorer film: an AI agent tests a calculator on a real phone](docs/media/film-poster.jpg)](https://phoneexplorerapp.vercel.app/#film)
 
-**[Watch the film (109 s, sound on)](docs/media/film.mp4)** or [on the website](https://phoneexplorerapp.vercel.app/#film).
+**[Watch the film (109 s, sound on)](https://phoneexplorerapp.vercel.app/#film)** or [download the MP4](https://github.com/DansiDanutz/PhoneExplorer/raw/main/docs/media/film.mp4).
 It follows one real test from start to finish: an agent checks that 12 × 42 = 504 on a
 Galaxy S24+. It reads the screen as named elements, taps by name, runs the whole flow,
 shows the evidence when an assertion fails, and saves screenshots, a recording and an
