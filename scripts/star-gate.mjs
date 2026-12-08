@@ -12,7 +12,7 @@ const END = '<!-- download:end -->';
 const UNLOCKED_BLOCK = `${START}
 <a href="${RELEASES_URL}"><img src="docs/media/download-mac.svg" width="240" height="48" alt="Download for Mac"></a>
 
-<sub>Thanks for the ${STAR_GOAL} stars. Signed with a Developer ID; on first launch, right-click the app and choose <b>Open</b>.</sub>
+<sub>Thanks for the ${STAR_GOAL} stars. Signed and notarized by Apple: open the DMG and drag PhoneExplorer to Applications.</sub>
 ${END}`;
 
 /**
