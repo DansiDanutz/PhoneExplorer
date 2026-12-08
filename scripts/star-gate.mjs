@@ -10,7 +10,7 @@ const START = '<!-- download:start -->';
 const END = '<!-- download:end -->';
 
 const UNLOCKED_BLOCK = `${START}
-<a href="${RELEASES_URL}"><img src="https://img.shields.io/badge/Download%20for%20Mac-Apple%20silicon-d8ff63?style=for-the-badge&logo=apple&logoColor=black" alt="Download for Mac"></a>
+<a href="${RELEASES_URL}"><img src="docs/media/download-mac.svg" width="240" height="48" alt="Download for Mac"></a>
 
 <sub>Thanks for the ${STAR_GOAL} stars. Signed with a Developer ID; on first launch, right-click the app and choose <b>Open</b>.</sub>
 ${END}`;
