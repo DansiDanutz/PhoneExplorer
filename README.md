@@ -366,6 +366,10 @@ npm run icon        # rebuild build/icon.png + icon.icns
 npm run dist        # electron-builder: dmg + zip (macOS)
 ```
 
+Mac builds use the hardened runtime and are notarized when an App Store Connect API key
+is in the environment: `APPLE_API_KEY` (path to the `.p8`), `APPLE_API_KEY_ID` and
+`APPLE_API_ISSUER`. Without them the app is signed but not notarized.
+
 ### Testing strategy
 
 - **Unit / scene tests** render every demo screen (home, store, detail and all 15 app

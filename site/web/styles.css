@@ -179,3 +179,6 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.9em;
 .download-note { margin: 14px 0 0; font-size: .9rem; color: var(--mute); }
 .download-note a { color: var(--mint); }
 .start-download { margin: 0 0 40px; }
+.download-trust { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.download-trust li { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; font-size: .8rem; color: var(--mute); box-shadow: inset 0 0 0 1px var(--line); }
+.download-trust .trust-key { color: var(--mint); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mint) 45%, transparent); background: color-mix(in srgb, var(--mint) 8%, transparent); }

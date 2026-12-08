@@ -30,7 +30,7 @@
           }
         });
         document.querySelectorAll('[data-download-note]').forEach((note) => {
-          if (unlocked) note.textContent = `Unlocked by ${stars} stars. Signed for macOS; on first launch, right-click the app and choose Open.`;
+          if (unlocked) note.textContent = `Unlocked by ${stars} stars. Signed and notarized by Apple for macOS.`;
         });
       })
       .catch(() => { /* Offline or rate-limited: the locked button still links to the stargazers page. */ });
