@@ -9,11 +9,20 @@
 ![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-black)
 ![Electron](https://img.shields.io/badge/Electron-45-47848F?logo=electron&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
-![MCP](https://img.shields.io/badge/MCP-agent%20ready-b8f5d0)
+![MCP](https://img.shields.io/badge/MCP-agent%20ready-d8ff63)
+[![GitHub stars](https://img.shields.io/github/stars/DansiDanutz/PhoneExplorer?style=flat&color=d8ff63&label=stars)](https://github.com/DansiDanutz/PhoneExplorer/stargazers)
 
 <a href="docs/media/demo.mp4"><img src="docs/media/demo.gif" alt="30-second demo: the live phone mirror, typing on the phone from the Mac, then Desktop mode showing a 1920×1080 desktop from the phone" width="860"></a>
 
 <sub>30-second demo, recorded on a Galaxy S24+ over USB. <a href="docs/media/demo.mp4">Watch the full-quality MP4</a>.</sub>
+
+<!-- download:start -->
+<a href="https://github.com/DansiDanutz/PhoneExplorer/stargazers"><img src="https://img.shields.io/badge/Download%20for%20Mac-unlocks%20at%20100%20%E2%98%85-1b2028?style=for-the-badge&logo=apple&logoColor=white" alt="Download for Mac: unlocks at 100 GitHub stars"></a>
+
+<sub>The Mac download unlocks when the repo reaches <b>100 stars</b>. <a href="https://github.com/DansiDanutz/PhoneExplorer/stargazers">Star it</a> to get there sooner, or build it yourself from the <a href="#quick-start">Quick start</a>.</sub>
+<!-- download:end -->
+
+**Website:** [phoneexplorerapp.vercel.app](https://phoneexplorerapp.vercel.app)
 
 </div>
 
@@ -24,6 +33,17 @@ let an AI agent test apps on the phone. It is built with Electron, TypeScript an
 and it talks to phones through the open-source tools the platform already has: `adb`,
 scrcpy, `libimobiledevice` and `idb`.
 
+## The film
+
+[![The 109-second PhoneExplorer film: an AI agent tests a calculator on a real phone](docs/media/film-poster.jpg)](docs/media/film.mp4)
+
+**[Watch the film (109 s, sound on)](docs/media/film.mp4)** or [on the website](https://phoneexplorerapp.vercel.app/#film).
+It follows one real test from start to finish: an agent checks that 12 × 42 = 504 on a
+Galaxy S24+. It reads the screen as named elements, taps by name, runs the whole flow,
+shows the evidence when an assertion fails, and saves screenshots, a recording and an
+Artefacts document. Every ref, step time and error on screen comes from that run. The film
+is a [HyperFrames](https://hyperframes.heygen.com) project in [`site/film`](site/film).
+
 ## Highlights
 
 | | |
@@ -31,6 +51,7 @@ scrcpy, `libimobiledevice` and `idb`.
 | **Live mirror**<br>scrcpy H.264 video decoded on the Mac's GPU with WebCodecs. Measured 58 fps on the phone screen, first frame in under a second. Click, drag, scroll and type straight into the phone. | ![Live mirror of an Android phone at 60 fps](docs/screenshots/live-mirror.png) |
 | **Desktop mode**<br>A second 1920×1080 display on the phone with a desktop launcher, windows, hover and right-click menus. Use the phone like a computer, full-window on your Mac. | ![Desktop mode showing a GitHub page on the phone's desktop](docs/screenshots/desktop-mode.png) |
 | **Agent automation**<br>Claude Code, Codex or any MCP client can read the screen as named elements, tap by text, wait, assert and run whole test flows, with screenshots as evidence. | ![PhoneExplorer with Google Play and the Discover panel](docs/screenshots/home.png) |
+| **Screenshots, recordings and Artefacts**<br>⌘S or `phone_screenshot` saves to a dated Library. A recording keeps the phone's own video plus a screenshot every two seconds, and Artefacts turns any set of screenshots into a Pages-style document. In a real agent run, one 30.8 s recording became 41 screenshots and a “Calculator check” document. | ![Artefacts tab with a document an agent created](docs/screenshots/artefacts-agent.webp) |
 
 Read more: [Live mirror and desktop mode](docs/MIRROR.md) · [Agent automation](docs/AUTOMATION.md) · [MCP setup](docs/MCP.md)
 
@@ -39,6 +60,24 @@ Read more: [Live mirror and desktop mode](docs/MIRROR.md) · [Agent automation](
 > scrapes a store, and never installs an App Store app behind your back.
 
 ---
+
+## Everything it does
+
+| See and control | Apps | Capture |
+| --- | --- | --- |
+| **Live mirror**: scrcpy H.264 on the Mac's GPU, 58 fps | **Discover**: search a catalog, open the real store listing | **Screenshots**: ⌘S into a dated Library |
+| **Desktop mode**: a 1920×1080 second display | **Install detection**: Get flips to Open | **Recording**: video plus a screenshot every 2 s |
+| **Touch**: tap, drag, scroll, long-press, pinch, Back, Home | **Installed**: every app on the device, one click to launch | **Artefacts**: documents from recordings or picked shots |
+| **Keyboard and clipboard**: type, paste, copy back | **Sideload**: `.apk` over adb, signed `.ipa` on iPhone | **Auto walkthrough**: taps through GGPoker while recording |
+| **Control pill and focus mode** | **Activity**: a timestamped log of every command | |
+
+| Agents | No phone needed | Your accounts stay yours |
+| --- | --- | --- |
+| **MCP server** for Claude Code, Codex and any MCP client | **Demo lab**: a simulated Pixel and iPhone with a working store | **The store stays on the phone**: no Apple ID or Google password |
+| **Snapshot** the screen as refs like `@e12 Button "×"` | **Phone models**: 18 built-in profiles plus your own | **Local bridge**: token-protected, on your Mac |
+| **Tap, wait, assert** by text, ref or id, with OCR fallback | **[iPhone web preview](#iphone-web-preview)**: your site in WebKit, 54 iPhone profiles | **Open source**: MIT |
+| **Flows** up to 60 steps, with evidence on failure | **Themes**: three stage presets | |
+| **Mac automation**: 67 `desktop_*` tools on the same connection | | |
 
 ## Why
 
@@ -89,7 +128,9 @@ See [docs/MIRROR.md](docs/MIRROR.md) for modes, measured frame rates and the inp
 An agent connected over MCP can work the phone like a tester: `phone_snapshot` lists what
 is on screen as short refs (`@e7 "Viber" [tap]`), `phone_tap_on` taps by text, ref or
 resource id, and `phone_run_flow` replays a whole journey and stops at the first failure
-with the screen's elements and a screenshot as evidence.
+with the screen's elements and a screenshot as evidence. The same connection can take
+screenshots (`phone_screenshot`), record the phone (`phone_record_start` / `phone_record_stop`)
+and build an Artefacts document from any Library screenshots (`phone_create_artefact`).
 
 ```json
 [
@@ -246,6 +287,16 @@ Other screens: [app detail](docs/screenshots/app-detail.png) ·
 [app sheet](docs/screenshots/app-sheet.png) ·
 [QR handoff](docs/screenshots/qr.png) ·
 [focus mode](docs/screenshots/focus.png).
+
+### iPhone web preview
+
+In **Connect a phone → iPhone web preview**, choose your iPhone model, enter an HTTP(S) URL and select
+**Preview**. Each window uses an isolated WebKit session with the selected model’s
+viewport and touch settings. No connected device or Xcode is needed. This tests
+mobile web content, not Safari's address bar, native fullscreen or installed iOS apps.
+Install the matching WebKit engine from the source checkout once per version:
+
+    node node_modules/playwright-core/cli.js install webkit
 
 ---
 
@@ -434,13 +485,3 @@ App icons in the UI and demo are original geometric monograms, not third-party a
 ## License
 
 MIT © 2026 DansiDanutz. See [LICENSE](LICENSE).
-
-### iPhone web preview
-
-In **Connect a phone → iPhone web preview**, choose your iPhone model, enter an HTTP(S) URL and select
-**Preview**. Each window uses an isolated WebKit session with the selected model’s
-viewport and touch settings. No connected device or Xcode is needed. This tests
-mobile web content, not Safari's address bar, native fullscreen or installed iOS apps.
-Install the matching WebKit engine from the source checkout once per version:
-
-    node node_modules/playwright-core/cli.js install webkit

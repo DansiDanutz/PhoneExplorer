@@ -7,6 +7,35 @@
 
   root.classList.add('js');
 
+  // Star gate: the Mac download unlocks once the repo reaches STAR_GOAL stars.
+  const STAR_GOAL = 100;
+  const REPO_API = 'https://api.github.com/repos/DansiDanutz/PhoneExplorer';
+  const RELEASES_URL = 'https://github.com/DansiDanutz/PhoneExplorer/releases/latest';
+  const downloads = document.querySelectorAll('[data-download]');
+  downloads.forEach((link) => link.setAttribute('data-locked', ''));
+  if (downloads.length && 'fetch' in window) {
+    fetch(REPO_API, { headers: { Accept: 'application/vnd.github+json' } })
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`GitHub ${response.status}`))))
+      .then(({ stargazers_count: stars }) => {
+        if (!Number.isInteger(stars)) return;
+        const unlocked = stars >= STAR_GOAL;
+        downloads.forEach((link) => {
+          const label = link.querySelector('[data-download-label]');
+          if (unlocked) {
+            link.removeAttribute('data-locked');
+            link.href = RELEASES_URL;
+            if (label) label.textContent = 'Download for Mac';
+          } else if (label) {
+            label.textContent = `Download for Mac · ${stars} / ${STAR_GOAL} ★`;
+          }
+        });
+        document.querySelectorAll('[data-download-note]').forEach((note) => {
+          if (unlocked) note.textContent = `Unlocked by ${stars} stars. Signed for macOS; on first launch, right-click the app and choose Open.`;
+        });
+      })
+      .catch(() => { /* Offline or rate-limited: the locked button still links to the stargazers page. */ });
+  }
+
   // Reveal sections in 3D as they scroll into view.
   const reveals = document.querySelectorAll('.reveal-3d');
   if (reduceMotion || !('IntersectionObserver' in window)) {

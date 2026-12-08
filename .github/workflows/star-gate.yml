@@ -1,0 +1,41 @@
+name: Star gate
+
+# Unlocks the README's "Download for Mac" button once the repo reaches 100 stars.
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: star-gate
+  cancel-in-progress: false
+
+jobs:
+  unlock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Read the star count
+        id: stars
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "count=$(gh api repos/${{ github.repository }} --jq .stargazers_count)" >> "$GITHUB_OUTPUT"
+      - name: Unlock the download when the goal is met
+        run: node scripts/star-gate.mjs "${{ steps.stars.outputs.count }}" README.md
+      - name: Commit the unlocked README
+        run: |
+          if git diff --quiet README.md; then
+            echo "Nothing to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "docs: unlock the Mac download at ${{ steps.stars.outputs.count }} stars" README.md
+          git push
