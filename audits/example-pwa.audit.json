@@ -1,0 +1,35 @@
+{
+  "name": "Example PWA Mobile Audit",
+  "description": "Generic declarative audit template verifying Android browser/WebAPK launch, zero console/network errors, responsive mobile viewport overflow, and saved Library screenshots + Artefacts.",
+  "appPackage": "com.android.chrome",
+  "cdpUrlFilter": "example.com",
+  "clearCdpAfterLaunch": true,
+  "maxConsoleErrors": 0,
+  "maxExceptions": 0,
+  "maxFailedRequests": 0,
+  "steps": [
+    {
+      "name": "Launch browser",
+      "action": "launch",
+      "ms": 1500
+    },
+    {
+      "name": "Open target URL",
+      "action": "open_url",
+      "url": "https://example.com/",
+      "ms": 1800,
+      "capture": "01-landing"
+    },
+    {
+      "name": "Assert mobile viewport layout & heading",
+      "action": "assert_cdp",
+      "timeoutMs": 6000,
+      "expression": "(() => { const h1 = document.querySelector('h1'); const de = document.documentElement; return { ok: !!h1 && de.scrollWidth <= de.clientWidth + 1, title: document.title, h1: h1?.textContent?.trim() || '', scrollWidth: de.scrollWidth, clientWidth: de.clientWidth }; })()"
+    },
+    {
+      "name": "Verify expected UI text",
+      "action": "assert_ui",
+      "contains": ["Example Domain"]
+    }
+  ]
+}

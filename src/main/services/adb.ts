@@ -361,6 +361,26 @@ export class AdbClient {
       // ignore
     }
   }
+
+  async forward(serial: string, localPort: number, remote: string): Promise<void> {
+    await this.text(serial, ['forward', `tcp:${localPort}`, remote], 10_000);
+  }
+
+  async removeForward(serial: string, localPort: number): Promise<void> {
+    try {
+      await this.text(serial, ['forward', '--remove', `tcp:${localPort}`], 8_000);
+    } catch {
+      // ignore cleanup errors
+    }
+  }
+
+  async listDevtoolsUnixSockets(serial: string): Promise<string> {
+    return await this.text(
+      serial,
+      ['shell', 'grep -a devtools /proc/net/unix 2>/dev/null || true'],
+      8_000,
+    );
+  }
 }
 
 /** Quote a value for the Android device shell that `adb shell` invokes. */

@@ -7,6 +7,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import readline from 'node:readline';
 import { automationTools, callAutomationTool } from './automation-tools.mjs';
+import { auditTools, callAuditTool } from './audit-tools.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const bridgeCandidates = [
@@ -319,7 +320,7 @@ const localTools = [
 ];
 
 const desktopClient = await startAgentDesktop().catch(() => null);
-const tools = [...localTools, ...automationTools];
+const tools = [...localTools, ...automationTools, ...auditTools];
 if (desktopClient) {
   desktop = desktopClient;
   tools.push(...desktopClient.tools);
@@ -332,6 +333,8 @@ async function callTool(name, args) {
   }
   const automated = await callAutomationTool(name, args, { bridgeRequest, textResult, imageResult });
   if (automated) return automated;
+  const audited = await callAuditTool(name, args, { bridgeRequest, textResult });
+  if (audited) return audited;
   switch (name) {
     case 'phone_status':
       return textResult(await bridgeRequest('GET', '/v1/status'));

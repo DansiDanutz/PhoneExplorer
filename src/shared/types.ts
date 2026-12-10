@@ -416,3 +416,118 @@ export interface QrPayload {
   dataUrl: string;
   url: string;
 }
+
+export type ArtemisProfile = 'flash' | 'pro';
+export type ArtemisVerificationLevel = 'off' | 'final' | 'checkpoints' | 'strict';
+export type ArtemisExplorerMode = 'flash' | 'pro' | 'ultra';
+
+export interface ArtemisHelperStatus {
+  installed: boolean;
+  enabled: boolean;
+  reachable: boolean;
+  versionCode: number | null;
+  protocolVersion: number | null;
+  localPort: number | null;
+}
+
+export interface ArtemisActiveTask {
+  deviceId: string | null;
+  sessionId: string | null;
+  goal: string | null;
+  pid: number | null;
+  ingress: string | null;
+}
+
+export interface ArtemisDaemonStatus {
+  installed: boolean;
+  repoDir: string;
+  baseUrl: string;
+  reachable: boolean;
+  ownedByPhoneExplorer: boolean;
+  status: string;
+  running: boolean;
+  goal: string | null;
+  sessionId: string | null;
+  profile: ArtemisProfile | null;
+  activeTasks: ArtemisActiveTask[];
+  configuredProviders: string[];
+  helper: ArtemisHelperStatus | null;
+  error?: string;
+}
+
+export interface ArtemisRunRequest {
+  goal: string;
+  profile?: ArtemisProfile;
+  verificationLevel?: ArtemisVerificationLevel;
+  explorerMode?: ArtemisExplorerMode;
+}
+
+export interface ArtemisRunResponse {
+  ok: boolean;
+  status: string;
+  sessionId: string | null;
+  goal: string;
+  profile: ArtemisProfile;
+  deviceSerial: string;
+  error?: string;
+}
+
+export interface ArtemisTaskStep {
+  index: number;
+  label: string;
+  detail?: string;
+  status?: string;
+  timestamp?: number;
+}
+
+export interface ArtemisSessionSummary {
+  ok: boolean;
+  sessionId: string;
+  status: string;
+  goal: string | null;
+  profile: ArtemisProfile | null;
+  deviceSerial: string | null;
+  stepCount: number;
+  steps: ArtemisTaskStep[];
+  finalResponse?: string | null;
+  error?: string | null;
+}
+
+export interface LocalVisionStatus {
+  available: boolean;
+  endpoint: string;
+  model: string | null;
+  installedModels: string[];
+  keepAliveSeconds: number;
+  error?: string;
+}
+
+export interface VisionGroundRequest {
+  goal: string;
+  execute?: boolean;
+  minConfidence?: number;
+  allowDestructive?: boolean;
+  model?: string;
+  includeImage?: boolean;
+}
+
+export interface VisionGroundResult {
+  ok: boolean;
+  goal: string;
+  model: string;
+  found: boolean;
+  label: string;
+  reason: string;
+  confidence: number;
+  destructive: boolean;
+  blockedBySafety: boolean;
+  executed: boolean;
+  pixel: { x: number; y: number } | null;
+  normalized: { x: number; y: number } | null;
+  bounds: { x: number; y: number; width: number; height: number } | null;
+  device: { serial: string; name: string; width: number; height: number };
+  timings: { screenshotMs: number; modelMs: number; totalMs: number };
+  preview?: string;
+  hint?: string;
+  error?: string;
+}

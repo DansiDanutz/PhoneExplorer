@@ -28,21 +28,20 @@ with mode `0600` and removed on quit.
 ```toml
 [mcp_servers.phoneexplorer]
 command = "node"
-args = ["/Users/davidai/.t3/projects/phoneexplorer/mcp/server.mjs"]
+args = ["/path/to/PhoneExplorer/mcp/server.mjs"]
 startup_timeout_sec = 20
 ```
 
-For the installed app:
+For the installed Mac app:
 
 ```toml
-args = ["/Users/davidai/Applications/PhoneExplorer.app/Contents/Resources/mcp/server.mjs"]
+args = ["/Applications/PhoneExplorer.app/Contents/Resources/mcp/server.mjs"]
 ```
 
 ### Claude Code
 
 The repository includes [`.mcp.json`](../.mcp.json), so Claude Code opened in this
-project will offer the **phoneexplorer** server. On this machine the server is
-also registered globally in `~/.claude.json`; restart Claude Code and approve the
+project will offer the **phoneexplorer** server. Restart Claude Code and approve the
 project server if prompted.
 
 If `claude mcp add` reports the config is locked, use the project `.mcp.json`
@@ -55,7 +54,7 @@ instead of editing the global file while Claude Desktop is running.
   "mcpServers": {
     "phoneexplorer": {
       "command": "node",
-      "args": ["/Users/davidai/.t3/projects/phoneexplorer/mcp/server.mjs"]
+      "args": ["/path/to/PhoneExplorer/mcp/server.mjs"]
     }
   }
 }
@@ -92,8 +91,18 @@ Set `PHONEEXPLORER_BRIDGE_FILE` only when the bridge file lives elsewhere.
 | `phone_scroll_until_visible` | write | Scroll until an element is on screen |
 | `phone_open_url` | write | Open a web URL or app deep link |
 | `phone_run_flow` | write | Run a Maestro-style JSON flow in one call |
+| `phone_cdp_targets` | read | List open Chrome / WebAPK / WebView DevTools pages over ADB |
+| `phone_cdp_inspect` | read | Capture CDP console errors, exceptions, HTTP failures, WS state & DOM overflow |
+| `phone_audit_run` | write | Run a declarative audit (with optional `--loop` to highest score) & save Artefact |
+| `phone_audit_latest` | read | Load the latest stored Audit Artefact + `nextTaskPrompt` handoff |
+| `phone_audit_list` | read | List recent stored Audit Artefacts in the Library |
+| `phone_ui_ground` | write | Local Ollama vision grounding (dry-run by default; safety-checked) |
+| `phone_artemis_status` | read | Inspect optional ARTEMIS daemon & Accessibility Helper status |
+| `phone_artemis_run` | write | Start an autonomous ARTEMIS Flash/Pro QA task |
+| `phone_artemis_stop` | write | Stop an active ARTEMIS task |
+| `phone_artemis_session` | read | Inspect steps and final result for an ARTEMIS session |
 
-See [AUTOMATION.md](AUTOMATION.md) for selectors, flows and examples.
+See [AUTOMATION.md](AUTOMATION.md) for selectors and flows, and [AUDIT.md](AUDIT.md) for CDP diagnostics, looped audits, Library handoffs, and Local Vision.
 
 Screenshots created through MCP use the same current-date folders and Library
 index as the UI. Artefacts are written under `Artefacts/<YYYY-MM-DD>/`.
@@ -129,7 +138,7 @@ initializes the protocol, lists tools and calls `phone_status`.
 
 ## Confirmed status on this machine
 
-- Claude Desktop: **connected**, `phoneexplorer` loaded with **25 phone tools** (plus agent-desktop tools when installed).
+- Claude Desktop: **connected**, `phoneexplorer` loaded with **35 phone tools** (plus `agent-desktop` tools when installed).
 - Claude Code: configs and `.mcp.json` are registered. Claude Code 2.1.322's
   stdio `server/discover` probe is the blocker; `MCP_PROTOCOL_NEGOTIATION=legacy`
   is set in `~/.claude/settings.json`. Restart Claude Code after changing it.

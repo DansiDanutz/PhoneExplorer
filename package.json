@@ -25,7 +25,8 @@
     "e2e:phone-artefacts": "npm run build && node scripts/e2e-phone-artefacts.mjs",
     "mcp": "node mcp/server.mjs",
     "e2e:mcp": "npm run build && node scripts/e2e-mcp.mjs",
-    "smoke:automation": "npm run build && node scripts/smoke-automation-real.mjs"
+    "smoke:automation": "npm run build && node scripts/smoke-automation-real.mjs",
+    "audit": "node scripts/phone-audit.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.10.1",
