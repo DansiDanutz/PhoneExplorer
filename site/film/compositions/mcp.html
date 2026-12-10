@@ -1,0 +1,70 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; background: #07080a; font-family: Inter, sans-serif; color: #eef1f5; }
+    #m-head { position: absolute; left: 96px; top: 64px; width: 1700px; }
+    .m-num { font-family: "JetBrains Mono", monospace; font-size: 26px; font-weight: 500; color: #d8ff63; letter-spacing: 0.08em; }
+    #m-title { margin-top: 8px; font-size: 64px; font-weight: 900; letter-spacing: -0.035em; line-height: 1.05; }
+    #m-3d { position: absolute; left: 96px; top: 230px; width: 860px; height: 780px; perspective: 1400px; perspective-origin: 30% 40%; }
+    #m-code { position: absolute; inset: 0; padding: 30px 34px; border-radius: 24px; background: #0f120c; box-shadow: 0 0 0 1px #252a20; font-family: "JetBrains Mono", monospace; font-size: 25px; font-weight: 500; line-height: 1.62; transform-style: preserve-3d; }
+    .m-dim { color: #7d8676; }
+    .m-l { white-space: nowrap; }
+    .m-l b { font-weight: 500; color: #eef1f5; }
+    .m-l i { font-style: normal; color: #7d8676; }
+    .m-bad { color: #ff6b6b !important; }
+    .m-ok { color: #8fe36b !important; }
+    #m-win { position: absolute; left: 1010px; top: 230px; width: 820px; height: 413px; border-radius: 14px; overflow: hidden; box-shadow: 0 0 0 1px #2f3628, 0 30px 60px rgba(0,0,0,0.6); }
+    #m-mac { position: absolute; left: 0; top: 0; width: 820px; height: 413px; object-fit: cover; }
+    #m-cap { position: absolute; left: 1010px; top: 656px; width: 820px; font-family: "JetBrains Mono", monospace; font-size: 26px; color: #8b93a0; }
+    #m-tools { position: absolute; left: 1010px; top: 720px; width: 820px; display: flex; gap: 40px; }
+    .m-big { font-size: 96px; font-weight: 900; letter-spacing: -0.04em; line-height: 1; color: #d8ff63; }
+    .m-lbl { margin-top: 8px; font-size: 30px; font-weight: 700; color: #b6bec9; }
+    #m-cli { position: absolute; left: 1010px; top: 920px; width: 820px; font-size: 32px; font-weight: 700; color: #eef1f5; }
+  </style>
+  <div id="root" data-composition-id="mcp" data-width="1920" data-height="1080">
+    <div id="m-head">
+      <div class="m-num">03 · MCP FOR AI AGENTS</div>
+      <div id="m-title">No hands on the phone. An agent did all of it.</div>
+    </div>
+    <div id="m-3d" data-layout-allow-overflow>
+      <div id="m-code">
+        <div class="m-l m-dim">// what the agent called, in order</div>
+        <div class="m-l" id="m-l1"><b>phone_status</b>          <i>→ SM-S926B, 1440×3120</i></div>
+        <div class="m-l" id="m-l2"><b>phone_launch_app</b>      <i>→ …apps.translate</i></div>
+        <div class="m-l" id="m-l3"><b>phone_snapshot</b>        <i>→ 17 elements</i></div>
+        <div class="m-l" id="m-l4"><b>phone_run_flow</b>        <i class="m-bad">→ FAIL at step 7</i></div>
+        <div class="m-l" id="m-l5"><b>phone_run_flow</b>        <i class="m-ok">→ PASS in 5520 ms</i></div>
+        <div class="m-l" id="m-l6"><b>phone_dump_ui</b>         <i>→ full view tree</i></div>
+        <div class="m-l" id="m-l7"><b>phone_record_start</b></div>
+        <div class="m-l" id="m-l8"><b>phone_run_flow</b>        <i>→ 6 screens</i></div>
+        <div class="m-l" id="m-l9"><b>phone_record_stop</b>     <i>→ 20 shots + 4 frames</i></div>
+        <div class="m-l" id="m-l10"><b>phone_create_artefact</b> <i>→ screen map</i></div>
+      </div>
+    </div>
+    <div id="m-win">
+      <video id="m-mac" class="clip" src="assets/mac-flow.mp4" data-start="0" data-duration="15.13" data-media-start="0.6" muted playsinline></video>
+    </div>
+    <div id="m-cap">PhoneExplorer on the Mac, live, while the agent types</div>
+    <div id="m-tools">
+      <div><div class="m-big" id="m-n1">25</div><div class="m-lbl">phone tools</div></div>
+      <div><div class="m-big" id="m-n2">67</div><div class="m-lbl">Mac desktop tools</div></div>
+    </div>
+    <div id="m-cli">Claude Code · Codex · any MCP client</div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#m-head", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.7, ease: "power3.inOut" }, 0.2);
+    tl.fromTo("#m-code", { rotationY: 28, rotationX: 8, z: -500, opacity: 0 }, { rotationY: 0, rotationX: 0, z: 0, opacity: 1, duration: 1.0, ease: "expo.out" }, 0);
+    tl.fromTo("#m-win", { opacity: 0, x: 80 }, { opacity: 1, x: 0, duration: 0.8, ease: "expo.out" }, 0.3);
+    tl.fromTo("#m-cap", { opacity: 0 }, { opacity: 1, duration: 0.5 }, 0.9);
+    for (let i = 1; i <= 10; i++) {
+      tl.fromTo("#m-l" + i, { opacity: 0, rotationX: -90, z: -80, transformOrigin: "50% 0%" },
+        { opacity: 1, rotationX: 0, z: 0, duration: 0.45, ease: "expo.out" }, 1.0 + (i - 1) * 0.62);
+    }
+    tl.fromTo("#m-n1", { opacity: 0, rotationY: -90, transformPerspective: 600 }, { opacity: 1, rotationY: 0, duration: 0.7, ease: "expo.out" }, 7.6);
+    tl.fromTo("#m-n2", { opacity: 0, rotationY: -90, transformPerspective: 600 }, { opacity: 1, rotationY: 0, duration: 0.7, ease: "expo.out" }, 8.1);
+    tl.fromTo(".m-lbl", { opacity: 0 }, { opacity: 1, duration: 0.4, stagger: 0.5 }, 7.9);
+    tl.fromTo("#m-cli", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.7, ease: "power3.inOut" }, 9.2);
+    tl.to(["#m-head", "#m-3d", "#m-win", "#m-cap", "#m-tools", "#m-cli"], { opacity: 0, duration: 0.3, ease: "power2.in" }, 14.8);
+    window.__timelines["mcp"] = tl;
+  </script>
+</template>

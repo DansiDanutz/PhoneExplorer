@@ -1,36 +1,43 @@
 <template>
   <style>
     #root { position: absolute; inset: 0; overflow: hidden; background: #07080a; font-family: Inter, sans-serif; color: #eef1f5; }
-    #n-words { position: absolute; left: 160px; top: 250px; width: 1600px; }
-    .n-word { font-size: 150px; font-weight: 900; letter-spacing: -0.045em; line-height: 1.02; }
-    #n-w3 { color: #d8ff63; }
-    #n-card { position: absolute; inset: 0; background: #0b0d11; color: #eef1f5; box-shadow: inset 0 6px 0 #d8ff63; }
-    #n-title { position: absolute; left: 160px; top: 330px; width: 1600px; font-size: 150px; font-weight: 900; letter-spacing: -0.045em; line-height: 1; }
-    #n-sub { position: absolute; left: 164px; top: 520px; width: 1500px; font-size: 52px; font-weight: 700; letter-spacing: -0.02em; color: #b6bec9; }
-    #n-url { position: absolute; left: 164px; top: 680px; padding: 14px 26px; border-radius: 16px; background: #d8ff63; color: #0a0d05; font-family: "JetBrains Mono", monospace; font-size: 40px; font-weight: 700; }
+    #n-words { position: absolute; left: 160px; top: 150px; width: 1600px; perspective: 1200px; }
+    .n-word { font-size: 128px; font-weight: 900; letter-spacing: -0.045em; line-height: 1.0; }
+    #n-w5 { color: #d8ff63; }
+    #n-card { position: absolute; inset: 0; background: #0b0d11; box-shadow: inset 0 6px 0 #d8ff63; }
+    #n-title { position: absolute; left: 160px; top: 300px; width: 1600px; font-size: 150px; font-weight: 900; letter-spacing: -0.045em; line-height: 1; }
+    #n-sub { position: absolute; left: 164px; top: 490px; width: 1500px; font-size: 52px; font-weight: 700; letter-spacing: -0.02em; color: #b6bec9; }
+    #n-url { position: absolute; left: 164px; top: 640px; padding: 14px 26px; border-radius: 16px; background: #d8ff63; color: #0a0d05; font-family: "JetBrains Mono", monospace; font-size: 40px; font-weight: 700; }
+    #n-meta { position: absolute; left: 164px; top: 780px; font-family: "JetBrains Mono", monospace; font-size: 28px; color: #8b93a0; }
   </style>
   <div id="root" data-composition-id="end" data-width="1920" data-height="1080">
-    <div id="n-words">
-      <div class="n-word" id="n-w1">Real phone.</div>
-      <div class="n-word" id="n-w2">Real taps.</div>
-      <div class="n-word" id="n-w3">Real proof.</div>
+    <div id="n-words" data-layout-allow-overlap>
+      <div class="n-word" id="n-w1">Screenshot.</div>
+      <div class="n-word" id="n-w2">Record.</div>
+      <div class="n-word" id="n-w3">Test.</div>
+      <div class="n-word" id="n-w4">Debug.</div>
+      <div class="n-word" id="n-w5">Map.</div>
     </div>
     <div id="n-card" data-layout-allow-occlusion>
       <div id="n-title">PhoneExplorer</div>
-      <div id="n-sub">Give your agent a phone it can read.</div>
-      <div id="n-url">phoneexplorerapp.vercel.app</div>
+      <div id="n-sub">Your phone, on your Mac. Live. Ready for your agent.</div>
+      <div id="n-url">github.com/DansiDanutz/PhoneExplorer</div>
+      <div id="n-meta">Open source · MIT · Android and iPhone</div>
     </div>
   </div>
   <script>
     const tl = gsap.timeline({ paused: true });
-    // Words land on every other beat (1.081 s); the card lands on the bar at 88.74 s.
-    [1, 2, 3].forEach((n) => {
-      tl.fromTo(`#n-w${n}`, { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.32, ease: "power4.out" }, 0.6 + (n - 1) * 1.081 - 0.02);
-    });
-    tl.fromTo("#n-card", { clipPath: "inset(100% 0 0 0)" }, { clipPath: "inset(0% 0 0 0)", duration: 0.55, ease: "power3.inOut" }, 4.0);
-    tl.fromTo("#n-title", { y: 60, opacity: 0 }, { y: 0, opacity: 1, duration: 0.8, ease: "expo.out" }, 4.33);
-    tl.fromTo("#n-sub", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.8, ease: "power3.inOut" }, 4.9);
-    tl.fromTo("#n-url", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.6, ease: "expo.out" }, 5.6);
+    // words land on every other beat (1.081 s)
+    for (let n = 1; n <= 5; n++) {
+      tl.fromTo("#n-w" + n, { opacity: 0, rotationX: -90, transformOrigin: "50% 100%" },
+        { opacity: 1, rotationX: 0, duration: 0.5, ease: "expo.out" }, 0.5 + (n - 1) * 1.081);
+    }
+    tl.fromTo("#n-card", { clipPath: "inset(100% 0 0 0)" }, { clipPath: "inset(0% 0 0 0)", duration: 0.55, ease: "power3.inOut" }, 6.25);
+    tl.set("#n-words", { opacity: 0 }, 6.85);
+    tl.fromTo("#n-title", { y: 60, opacity: 0 }, { y: 0, opacity: 1, duration: 0.8, ease: "expo.out" }, 6.6);
+    tl.fromTo("#n-sub", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.8, ease: "power3.inOut" }, 7.1);
+    tl.fromTo("#n-url", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.6, ease: "expo.out" }, 7.8);
+    tl.fromTo("#n-meta", { opacity: 0 }, { opacity: 1, duration: 0.6 }, 8.3);
     window.__timelines["end"] = tl;
   </script>
 </template>
