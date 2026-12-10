@@ -22,7 +22,7 @@
 <sub>The Mac download unlocks when the repo reaches <b>100 stars</b>. <a href="https://github.com/DansiDanutz/PhoneExplorer/stargazers">Star it</a> to get there sooner, or build it yourself from the <a href="#quick-start">Quick start</a>.</sub>
 <!-- download:end -->
 
-**Website:** [phoneexplorerapp.vercel.app](https://phoneexplorerapp.vercel.app)
+**Website:** [phoneexplorerapp.vercel.app](https://phoneexplorerapp.vercel.app) · **Showcase:** [PhoneExplorer on Claude](https://claude.ai/artifact/5T8SgL8AmZ9VeZnUoHcoFy)
 
 </div>
 
