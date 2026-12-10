@@ -1,0 +1,114 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; background: #07080a; font-family: Inter, sans-serif; color: #eef1f5; }
+    #d-head { position: absolute; left: 96px; top: 64px; width: 1100px; }
+    .d-num { font-family: "JetBrains Mono", monospace; font-size: 26px; font-weight: 500; color: #d8ff63; letter-spacing: 0.08em; }
+    #d-title { margin-top: 8px; font-size: 64px; font-weight: 900; letter-spacing: -0.035em; line-height: 1.05; }
+    .d-code { position: absolute; left: 96px; top: 250px; width: 1080px; padding: 30px 34px; border-radius: 24px; background: #0f120c; box-shadow: 0 0 0 1px #252a20; font-family: "JetBrains Mono", monospace; font-size: 25px; font-weight: 500; line-height: 1.6; white-space: pre; color: #c9d0c0; }
+    .ok { color: #8fe36b; } .bad { color: #ff6b6b; font-weight: 700; } .dim { color: #7d8676; }
+    .hl { background: #3a3110; color: #ffe08a; border-radius: 4px; }
+    #d-fix { opacity: 0; }
+    #d-pass { position: absolute; left: 96px; top: 860px; font-size: 76px; font-weight: 900; letter-spacing: -0.035em; color: #d8ff63; }
+    #d-stage { position: absolute; left: 1240px; top: 190px; width: 600px; height: 860px; perspective: 1600px; }
+    #d-rig { position: absolute; left: 110px; top: 20px; width: 370px; height: 802px; transform-style: preserve-3d; }
+    .d-layer { position: absolute; inset: 0; border-radius: 54px; background: linear-gradient(145deg, #2c3034, #0c0d0f); }
+    .d-l1 { transform: translateZ(-5px); } .d-l2 { transform: translateZ(-10px); } .d-l3 { transform: translateZ(-15px); }
+    .d-front { position: absolute; inset: 0; border-radius: 54px; background: #000; box-shadow: inset 0 0 0 2px #3a3e44; }
+    .d-screen { position: absolute; left: 12px; top: 12px; width: 346px; height: 778px; border-radius: 44px; overflow: hidden; }
+    .d-screen img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+    #d-box { position: absolute; left: 18px; top: 280px; width: 310px; height: 48px; border-radius: 8px; box-shadow: 0 0 0 4px #ff6b6b; }
+    #d-tag { position: absolute; left: 18px; top: 230px; padding: 2px 10px; border-radius: 6px; background: #ff6b6b; color: #0b0c0e; font-family: "JetBrains Mono", monospace; font-size: 24px; font-weight: 700; }
+    #d-ring { position: absolute; inset: 12px; border-radius: 44px; box-shadow: 0 0 0 5px #d8ff63; opacity: 0; }
+    #d-chars { position: absolute; inset: 0; perspective: 1400px; background: #07080a; }
+    .d-ch { position: absolute; top: 180px; width: 720px; text-align: center; }
+    #d-ch1 { left: 200px; } #d-ch2 { left: 1000px; }
+    .d-glyph { font-size: 400px; font-weight: 400; line-height: 1.1; font-family: Roboto, sans-serif; }
+    .d-cp { font-family: "JetBrains Mono", monospace; font-size: 40px; font-weight: 700; }
+    .d-name { margin-top: 10px; font-size: 34px; font-weight: 700; color: #b6bec9; }
+    #d-ch1 .d-cp { color: #d8ff63; } #d-ch2 .d-cp { color: #ff6b6b; }
+    #d-same { position: absolute; left: 0; width: 1920px; top: 860px; text-align: center; font-size: 64px; font-weight: 900; letter-spacing: -0.035em; }
+  </style>
+  <div id="root" data-composition-id="debug" data-width="1920" data-height="1080">
+    <div id="d-head">
+      <div class="d-num">04 · DEBUG AN INSTALLED APP</div>
+      <div id="d-title">The test failed. The screen says why.</div>
+    </div>
+    <div class="d-code" id="d-run"><span id="d-r1"><span class="ok">PASS</span> 1. launchApp — com.google.android.apps.translate</span>
+<span id="d-r2"><span class="ok">PASS</span> 2. waitFor — visible after 3347 ms</span>
+<span id="d-r3"><span class="ok">PASS</span> 3. tapOn — id/pad_area_container</span>
+<span id="d-r4"><span class="ok">PASS</span> 4. inputText — 12 characters</span>
+<span id="d-r5"><span class="ok">PASS</span> 5. wait — 2500 ms</span>
+<span id="d-r6"><span class="ok">PASS</span> 6. pressKey — back</span>
+<span id="d-r7"><span class="bad">FAIL</span> 7. waitFor — Timed out waiting for text
+        "Bună dimineața" after 8000 ms</span>
+<span id="d-r8"><span class="dim">Screen at failure:</span>
+@e7  EditText "Good morning"  id/original_text
+<span class="hl">@e11 TextView "Bună dimineaţa" id/translated_text</span></span></div>
+    <div class="d-code" id="d-fix"><span class="dim">// fix: match the app's own character</span>
+[
+  { "assertVisible": { "id": "translated_text" } },
+  { "assertVisible": "Bună dimineaţa" },
+  { "screenshot": "Translate test passes" }
+]
+
+<span class="ok">PASS</span> 1. assertVisible — Bună dimineaţa
+<span class="ok">PASS</span> 2. assertVisible — Bună dimineaţa
+<span class="ok">PASS</span> 3. screenshot — saved to Library</div>
+    <div id="d-pass">Flow passed in 5520 ms</div>
+    <div id="d-stage" data-layout-allow-overflow>
+      <div id="d-rig">
+        <div class="d-layer d-l3"></div><div class="d-layer d-l2"></div><div class="d-layer d-l1"></div>
+        <div class="d-front">
+          <div class="d-screen">
+            <img id="d-img-fail" src="assets/phone-fail.jpg" alt="" />
+            <img id="d-img-pass" src="assets/phone-pass.jpg" alt="" />
+            <div id="d-box"></div>
+            <div id="d-tag">@e11</div>
+          </div>
+          <div id="d-ring"></div>
+        </div>
+      </div>
+    </div>
+    <div id="d-chars" data-layout-allow-overflow>
+      <div class="d-ch" id="d-ch1"><div class="d-glyph" id="d-g1">ț</div><div class="d-cp">U+021B</div><div class="d-name">the test expected: t with a comma</div></div>
+      <div class="d-ch" id="d-ch2"><div class="d-glyph" id="d-g2">ţ</div><div class="d-cp">U+0163</div><div class="d-name">Translate wrote: t with a cedilla</div></div>
+      <div id="d-same">They look the same. They aren't.</div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // A 0-10: the run, the failure, @e11
+    tl.fromTo("#d-head", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.7, ease: "power3.inOut" }, 0.2);
+    tl.fromTo("#d-run", { opacity: 0, x: -40 }, { opacity: 1, x: 0, duration: 0.6, ease: "expo.out" }, 0.3);
+    tl.fromTo("#d-rig", { z: -700, rotationY: -50, rotationX: 10, opacity: 0 }, { z: 0, rotationY: -14, rotationX: 3, opacity: 1, duration: 1.2, ease: "expo.out" }, 0.4);
+    for (let i = 1; i <= 6; i++) tl.fromTo("#d-r" + i, { opacity: 0 }, { opacity: 1, duration: 0.12 }, 1.0 + (i - 1) * 0.45);
+    tl.fromTo("#d-r7", { opacity: 0 }, { opacity: 1, duration: 0.12 }, 4.2);
+    tl.to("#d-run", { x: -14, duration: 0.05, repeat: 5, yoyo: true, ease: "none" }, 4.3);
+    tl.fromTo("#d-r8", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 5.6);
+    tl.fromTo("#d-img-pass", { opacity: 0 }, { opacity: 0, duration: 0.01 }, 0);
+    tl.fromTo(["#d-box", "#d-tag"], { opacity: 0, scale: 1.3 }, { opacity: 1, scale: 1, duration: 0.4, ease: "expo.out" }, 6.4);
+    tl.to("#d-rig", { rotationY: 0, rotationX: 0, z: 140, duration: 1.2, ease: "power3.inOut" }, 6.6);
+    // B 9.9-17: the two characters
+    tl.fromTo("#d-chars", { clipPath: "inset(0 0 100% 0)" }, { clipPath: "inset(0 0 0% 0)", duration: 0.55, ease: "power3.inOut" }, 9.9);
+    tl.set(["#d-run", "#d-stage", "#d-head"], { opacity: 0 }, 10.45);
+    tl.fromTo("#d-g1", { rotationY: -180, opacity: 0 }, { rotationY: 0, opacity: 1, duration: 1.1, ease: "expo.out" }, 10.3);
+    tl.fromTo("#d-g2", { rotationY: 180, opacity: 0 }, { rotationY: 0, opacity: 1, duration: 1.1, ease: "expo.out" }, 10.6);
+    tl.fromTo(".d-cp", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, ease: "expo.out", stagger: 0.3 }, 11.4);
+    tl.fromTo(".d-name", { opacity: 0 }, { opacity: 1, duration: 0.5, stagger: 0.3 }, 11.9);
+    tl.fromTo("#d-same", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.8, ease: "power3.inOut" }, 13.2);
+    tl.to("#d-chars", { clipPath: "inset(100% 0 0 0)", duration: 0.5, ease: "power3.inOut" }, 16.9);
+    // C 17-26: the fix and the pass
+    tl.set(["#d-stage", "#d-head"], { opacity: 1 }, 16.9);
+    tl.set(["#d-box", "#d-tag"], { opacity: 0 }, 16.9);
+    tl.to("#d-title", { opacity: 0, duration: 0.01 }, 16.9);
+    tl.fromTo("#d-fix", { opacity: 0, x: -40 }, { opacity: 1, x: 0, duration: 0.6, ease: "expo.out" }, 17.4);
+    tl.to("#d-img-pass", { opacity: 1, duration: 0.4 }, 19.4);
+    tl.fromTo("#d-ring", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 20.4);
+    tl.fromTo("#d-pass", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.7, ease: "expo.out" }, 20.4);
+    tl.to("#d-rig", { rotationY: 12, z: 60, duration: 1.4, ease: "power3.inOut" }, 19.0);
+    tl.to("#d-rig", { rotationY: -16, duration: 4.0, ease: "sine.inOut" }, 21.4);
+    tl.to(["#d-head", "#d-fix", "#d-pass"], { opacity: 0, duration: 0.3, ease: "power2.in" }, 25.6);
+    tl.to("#d-rig", { z: 800, opacity: 0, duration: 0.4, ease: "power3.in" }, 25.5);
+    window.__timelines["debug"] = tl;
+  </script>
+</template>

@@ -35,13 +35,14 @@ scrcpy, `libimobiledevice` and `idb`.
 
 ## The film
 
-[![The 109-second PhoneExplorer film: an AI agent tests a calculator on a real phone](docs/media/film-poster.jpg)](https://phoneexplorerapp.vercel.app/#film)
+[![The 115-second PhoneExplorer film: one real Google Translate session on a Galaxy S24+](docs/media/film-poster.jpg)](https://phoneexplorerapp.vercel.app/#film)
 
-**[Watch the film (109 s, sound on)](https://phoneexplorerapp.vercel.app/#film)** or [download the MP4](https://github.com/DansiDanutz/PhoneExplorer/raw/main/docs/media/film.mp4).
-It follows one real test from start to finish: an agent checks that 12 × 42 = 504 on a
-Galaxy S24+. It reads the screen as named elements, taps by name, runs the whole flow,
-shows the evidence when an assertion fails, and saves screenshots, a recording and an
-Artefacts document. Every ref, step time and error on screen comes from that run. The film
+**[Watch the film (115 s, sound on)](https://phoneexplorerapp.vercel.app/#film)** or [download the MP4](https://github.com/DansiDanutz/PhoneExplorer/raw/main/docs/media/film.mp4).
+It follows one real session with Google Translate on a Galaxy S24+: a screenshot, a
+recording that becomes screenshots, a Library and an Artefact, the MCP calls an agent made,
+a failing test whose evidence shows the app writes ţ (U+0163) where the test expected
+ț (U+021B), and a map of the app's screens and view tree. Every ref, number and error on
+screen comes from that session, and the Mac footage is the app itself. The film
 is a [HyperFrames](https://hyperframes.heygen.com) project in [`site/film`](site/film).
 
 ## Highlights
