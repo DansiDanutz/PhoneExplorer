@@ -85,9 +85,9 @@
         </div>
       </div>
       <ol class="loop" aria-label="Why it works for agents">
-        <li class="reveal-3d"><span class="loop-step">Read</span><h3>Named elements, not pixels</h3><p><code>phone_snapshot</code> returns every button as a short ref with its label and id: <code>@e12 Button "×"</code>.</p></li>
-        <li class="reveal-3d"><span class="loop-step">Tap</span><h3>Tap by name</h3><p><code>phone_tap_on "×"</code>, <code>"@e12"</code> or a resource id. No coordinates to guess, OCR when there's no tree.</p></li>
-        <li class="reveal-3d"><span class="loop-step">Run</span><h3>Whole test flows</h3><p><code>phone_run_flow</code> runs up to 60 steps: launch, tap, wait, assert, screenshot. The calculator test: 10 steps, 24.7 s.</p></li>
+        <li class="reveal-3d"><span class="loop-step">Read</span><h3>Named elements, not pixels</h3><p><code>phone_snapshot</code> returns every element as a short ref with its label and id: <code>@e7 EditText "Good morning" id/original_text</code>.</p></li>
+        <li class="reveal-3d"><span class="loop-step">Tap</span><h3>Tap by name</h3><p><code>phone_tap_on</code> by text, by ref like <code>"@e7"</code> or by resource id like <code>pad_area_container</code>. No coordinates to guess, OCR when there's no tree.</p></li>
+        <li class="reveal-3d"><span class="loop-step">Run</span><h3>Whole test flows</h3><p><code>phone_run_flow</code> runs up to 60 steps: launch, tap, wait, assert, screenshot. The Translate test: 7 steps; the fixed check passed in 5520 ms.</p></li>
         <li class="reveal-3d"><span class="loop-step">Prove</span><h3>Evidence when it fails</h3><p>It stops at the first failure and returns the error, every visible element and a screenshot saved to your Library.</p></li>
       </ol>
     </section>
@@ -124,13 +124,15 @@
           <h3>Agent automation</h3>
           <p>Connect Claude Code, Codex or any MCP client. Agents read the screen as named elements, tap by text, wait, assert and replay whole test flows, with screenshots as evidence.</p>
 <pre class="code"><code>[
-  { "launchApp": "com.sec.android.app.popupcalculator" },
-  { "tapOn": "C" }, { "tapOn": "1" }, { "tapOn": "2" },
-  { "tapOn": "×" }, { "tapOn": "4" }, { "tapOn": "2" },
-  { "tapOn": "=" },
-  { "assertVisible": "504" },
-  { "screenshot": "Calculator 12 × 42" }
+  { "launchApp": "com.google.android.apps.translate" },
+  { "waitFor": { "id": "pad_area_container" }, "timeoutMs": 8000 },
+  { "tapOn": { "id": "pad_area_container" } },
+  { "inputText": "Good morning" },
+  { "wait": 2500 },
+  { "pressKey": "back" },
+  { "waitFor": "Bună dimineața", "timeoutMs": 8000 }
 ]</code></pre>
+          <p class="proof">Real run: step 7 failed, and element <code>@e11</code> showed why. Translate writes ţ (U+0163), not ț (U+021B). The fixed check passed in 5520 ms.</p>
         </div>
         <figure class="feature-shot tilt-card"><img src="/assets/agent.webp" width="1440" height="920" loading="lazy" alt="PhoneExplorer with the Discover panel and Google Play"></figure>
       </article>
@@ -141,9 +143,9 @@
           <h3>Screenshots, recordings and Artefacts</h3>
           <p>Every run leaves something you can open. Screenshots land in a dated Library folder. A recording keeps the phone's own video plus a full-resolution screenshot every two seconds. Artefacts turns any set of screenshots into a Pages-style document.</p>
           <ul class="ticks"><li>⌘S, the camera button or <code>phone_screenshot</code></li><li>Record: <code>screenrecord</code> video, key frames and OCR labels for each screen</li><li>Artefacts from a recording or from screenshots you pick</li></ul>
-          <p class="proof">Real agent run: one 30.8 s recording became 41 Library screenshots and a “Calculator check” document.</p>
+          <p class="proof">Real agent run: one 36 s recording of Google Translate became 20 timed screenshots, 4 video keyframes and a 6-screen “Google Translate: screen map” document.</p>
         </div>
-        <figure class="feature-shot tilt-card"><img src="/assets/artefacts.webp" width="1440" height="920" loading="lazy" alt="Artefacts tab with the Calculator check document an agent just created"></figure>
+        <figure class="feature-shot tilt-card"><img src="/assets/artefacts.webp" width="1440" height="726" loading="lazy" alt="Artefacts tab with the Google Translate: screen map document an agent just created"></figure>
       </article>
     </section>
 
