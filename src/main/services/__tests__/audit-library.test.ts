@@ -170,4 +170,98 @@ describe('audit-library persistence & next-task handoff', () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it('archives a manual same-day artefact even if an earlier audit left handoff.json behind', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'pe-lib-manual-'));
+    const libraryRoot = join(root, 'library');
+    const artefactRoot = join(libraryRoot, 'Artefacts');
+    const sourceDir = join(root, 'run-out');
+    mkdirSync(sourceDir, { recursive: true });
+    mkdirSync(libraryRoot, { recursive: true });
+
+    try {
+      const pngPath = join(sourceDir, 'home.png');
+      writeFileSync(pngPath, fakePng(1440, 3120));
+      const now = new Date();
+      const makeReport = (specName: string): AuditReport => ({
+        specName,
+        serial: 'R3CX20LQRAX',
+        startedAt: now.toISOString(),
+        finishedAt: now.toISOString(),
+        durationMs: 500,
+        outputDir: sourceDir,
+        steps: [
+          {
+            index: 0,
+            name: 'Home',
+            action: 'open_url',
+            ok: true,
+            optional: false,
+            durationMs: 100,
+            screenshotPath: pngPath,
+          },
+        ],
+        cdp: null,
+        backend: null,
+        scorecard: {
+          overall: 10,
+          passed: true,
+          uiFlow: 10,
+          cdpHealth: null,
+          layoutIntegrity: null,
+          backendIntegrity: null,
+          counts: {
+            requiredTotal: 1,
+            requiredPassed: 1,
+            optionalTotal: 0,
+            optionalPassed: 0,
+            consoleErrors: 0,
+            consoleWarnings: 0,
+            exceptions: 0,
+            failedRequests: 0,
+            ignoredFailedRequests: 0,
+            webSockets: 0,
+            webSocketErrors: 0,
+            horizontalOverflows: 0,
+            backendUnexpectedErrors: 0,
+          },
+        },
+      });
+
+      const first = await publishAuditToLibrary(makeReport('First Audit'), {
+        libraryRoot,
+        artefactRoot,
+      });
+      const dayDir = first.handoff.dayArtefactDir;
+
+      // Simulate DeviceManager.saveArtefact replacing dayDir/artefact.json & artefact.html only.
+      writeFileSync(
+        join(dayDir, 'artefact.json'),
+        JSON.stringify({
+          version: 1,
+          title: 'Manual Screen Walkthrough',
+          subtitle: 'Custom annotation',
+          deviceName: 'Galaxy S24+',
+          sections: [{ id: 's1', title: 'Manual', description: 'Keep me', image: 'data:image/png;base64,BBBB' }],
+          createdAt: 999999,
+          folder: dayDir,
+        }),
+      );
+      writeFileSync(join(dayDir, 'artefact.html'), '<html><body>manual walkthrough</body></html>');
+
+      const second = await publishAuditToLibrary(makeReport('Second Audit'), {
+        libraryRoot,
+        artefactRoot,
+      });
+
+      expect(second.archivedPreviousDayDir).not.toBeNull();
+      const archivedArtefact = JSON.parse(
+        readFileSync(join(second.archivedPreviousDayDir!, 'artefact.json'), 'utf8'),
+      );
+      expect(archivedArtefact.title).toBe('Manual Screen Walkthrough');
+      expect(existsSync(join(second.archivedPreviousDayDir!, 'handoff.json'))).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

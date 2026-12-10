@@ -314,6 +314,8 @@ export class DeviceManager {
   dispose(): void {
     void this.androidControl?.stop();
     this.androidControl = null;
+    this.artemis.dispose();
+    void this.artemisHelper.dispose().catch(() => {});
     for (const timer of [
       this.engineTimer,
       this.pollTimer,

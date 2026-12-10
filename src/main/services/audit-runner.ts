@@ -335,10 +335,11 @@ export function scoreAuditReport(
       const unexpected = backend.anomalies.filter(
         (a) => a.severity === 'error' && !allowed.has(a.code),
       );
+      const explainedByAllowed = backend.anomalies.some((a) => allowed.has(a.code));
       backendUnexpectedErrors = unexpected.length;
       if (backendUnexpectedErrors > 0) {
         backendIntegrity = clampScore(10 - backendUnexpectedErrors * 3);
-      } else if (!backend.ok && allowed.size === 0) {
+      } else if (!backend.ok && !explainedByAllowed) {
         backendIntegrity = 7;
         backendUnexpectedErrors = 1;
       } else {
@@ -452,12 +453,28 @@ export async function runAuditSpec(spec: AuditSpec, runtime: AuditRuntime): Prom
           }
           case 'open_url': {
             if (!step.url) throw new Error('open_url step requires url.');
-            if (runtime.attachCdp) {
+            const isHashUrl = step.url.startsWith('#');
+            const isHttpUrl = /^https?:\/\//i.test(step.url);
+            const specUsesCdp = Boolean(
+              spec.cdpUrlFilter || spec.cdpSocket || spec.steps.some((s) => CDP_ACTIONS.has(s.action)),
+            );
+            if (isHashUrl) {
               const session = await ensureCdp();
-              if (step.url.startsWith('#')) {
-                await session.evaluate(`location.hash = ${JSON.stringify(step.url)}`, false);
-              } else {
+              await session.evaluate(`location.hash = ${JSON.stringify(step.url)}`, false);
+            } else if (isHttpUrl && runtime.attachCdp && (cdpSession || specUsesCdp)) {
+              let session: CdpSessionLike | null = cdpSession;
+              if (!session) {
+                try {
+                  session = await runtime.attachCdp(spec.cdpUrlFilter, spec.cdpSocket);
+                  cdpSession = session;
+                } catch {
+                  session = null;
+                }
+              }
+              if (session) {
                 await session.navigate(step.url);
+              } else {
+                await runtime.openUrl(step.url);
               }
             } else {
               await runtime.openUrl(step.url);

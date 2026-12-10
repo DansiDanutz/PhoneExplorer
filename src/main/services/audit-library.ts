@@ -369,6 +369,15 @@ async function readLibraryIndex(libraryRoot: string): Promise<LibraryIndexDoc> {
   return { version: 1, items: [] };
 }
 
+function normalizeArtefactForCompare(raw: string): string | null {
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    return JSON.stringify({ ...parsed, folder: '' });
+  } catch {
+    return null;
+  }
+}
+
 async function archiveExistingDayArtefactIfNeeded(
   dayDir: string,
   artefactRoot: string,
@@ -377,33 +386,51 @@ async function archiveExistingDayArtefactIfNeeded(
   const raw = await fs.readFile(jsonPath, 'utf8').catch(() => null);
   if (!raw) return null;
 
-  // Check if a handoff.json already exists in dayDir whose runId already has a permanent runs/<id> folder.
+  let dayCreatedAt: number | null = null;
+  let createdAt = Date.now();
+  let titleSlug = 'previous';
+  try {
+    const parsed = JSON.parse(raw) as { createdAt?: number; title?: string };
+    if (typeof parsed.createdAt === 'number') {
+      dayCreatedAt = parsed.createdAt;
+      createdAt = parsed.createdAt;
+    }
+    if (typeof parsed.title === 'string') titleSlug = slugify(parsed.title, 'previous');
+  } catch {
+    // Use fallback name.
+  }
+
+  // Only skip archiving if dayDir/artefact.json still matches the archived run bundle verbatim.
+  let handoffCreatedAt: number | null = null;
   const handoffRaw = await fs.readFile(join(dayDir, 'handoff.json'), 'utf8').catch(() => null);
   if (handoffRaw) {
     try {
       const h = JSON.parse(handoffRaw) as Partial<AuditHandoff>;
+      if (typeof h.createdAt === 'number') handoffCreatedAt = h.createdAt;
       if (h.artefactDir && h.artefactDir !== dayDir) {
-        const exists = await fs.stat(h.artefactDir).then(() => true).catch(() => false);
-        if (exists) return null;
+        const bundleArtefactRaw = await fs
+          .readFile(join(h.artefactDir, 'artefact.json'), 'utf8')
+          .catch(() => null);
+        const dayNormalized = normalizeArtefactForCompare(raw);
+        const bundleNormalized = bundleArtefactRaw
+          ? normalizeArtefactForCompare(bundleArtefactRaw)
+          : null;
+        if (dayNormalized && bundleNormalized && dayNormalized === bundleNormalized) {
+          return null;
+        }
       }
     } catch {
       // Fall through and archive safely.
     }
   }
 
-  let createdAt = Date.now();
-  let titleSlug = 'previous';
-  try {
-    const parsed = JSON.parse(raw) as { createdAt?: number; title?: string };
-    if (typeof parsed.createdAt === 'number') createdAt = parsed.createdAt;
-    if (typeof parsed.title === 'string') titleSlug = slugify(parsed.title, 'previous');
-  } catch {
-    // Use fallback name.
-  }
-
   const archiveDir = join(artefactRoot, 'runs', `archived-${createdAt}-${titleSlug}`);
   await fs.mkdir(archiveDir, { recursive: true });
-  for (const name of ['artefact.json', 'artefact.html', 'audit-report.json', 'handoff.json']) {
+  const filesToCopy =
+    dayCreatedAt !== null && handoffCreatedAt === dayCreatedAt
+      ? ['artefact.json', 'artefact.html', 'audit-report.json', 'handoff.json']
+      : ['artefact.json', 'artefact.html'];
+  for (const name of filesToCopy) {
     const src = join(dayDir, name);
     const data = await fs.readFile(src).catch(() => null);
     if (data) await fs.writeFile(join(archiveDir, name), data);

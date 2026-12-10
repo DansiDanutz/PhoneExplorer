@@ -288,4 +288,119 @@ describe('audit-runner XML & scorecard engine', () => {
     expect(res.bestReport.scorecard.overall).toBe(res.loop.bestScore);
     expect(res.bestReport.scorecard.counts.consoleErrors).toBe(0);
   });
+
+  it('waives backend failure only when anomalies explain the failure under allowBackendAnomalies', async () => {
+    const baseRuntime = (stdout: string): AuditRuntime => ({
+      serial: 'DEV-BACKEND',
+      async launch() {},
+      async openUrl() {},
+      async tap() {},
+      async swipe() {},
+      async screenshot() {
+        return Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      },
+      async runBackendCommand() {
+        return { exitCode: 1, stdout, stderr: '' };
+      },
+    });
+    const spec: AuditSpec = {
+      name: 'Allowlist Verification',
+      appPackage: 'org.example.app',
+      allowBackendAnomalies: ['known_drain'],
+      backendCommand: ['fake-audit'],
+      steps: [{ name: 'Launch', action: 'launch', ms: 1 }],
+    };
+
+    const unexplained = await runAuditSpec(
+      spec,
+      baseRuntime(JSON.stringify({ ok: false, anomalies: [] })),
+    );
+    expect(unexplained.scorecard.backendIntegrity).toBe(7);
+    expect(unexplained.scorecard.counts.backendUnexpectedErrors).toBe(1);
+    expect(unexplained.scorecard.passed).toBe(false);
+
+    const explained = await runAuditSpec(
+      spec,
+      baseRuntime(
+        JSON.stringify({
+          ok: false,
+          anomalies: [{ code: 'known_drain', severity: 'error', detail: 'draining' }],
+        }),
+      ),
+    );
+    expect(explained.scorecard.backendIntegrity).toBe(10);
+    expect(explained.scorecard.counts.backendUnexpectedErrors).toBe(0);
+    expect(explained.scorecard.passed).toBe(true);
+  });
+
+  it('preserves native runtime.openUrl for deep links and before a CDP socket exists', async () => {
+    const openedUrls: string[] = [];
+    const deepLinkReport = await runAuditSpec(
+      {
+        name: 'Native Deep Link Audit',
+        appPackage: 'org.example.native',
+        steps: [
+          { name: 'Launch', action: 'launch', ms: 1 },
+          { name: 'Open Settings Deep Link', action: 'open_url', url: 'myapp://settings', ms: 1 },
+        ],
+      },
+      {
+        serial: 'DEV-NATIVE',
+        async launch() {},
+        async openUrl(url) {
+          openedUrls.push(url);
+        },
+        async tap() {},
+        async swipe() {},
+        async screenshot() {
+          return Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+        },
+        async attachCdp() {
+          throw new Error('Should not attach CDP for native deep link');
+        },
+      },
+    );
+    expect(openedUrls).toEqual(['myapp://settings']);
+    expect(deepLinkReport.scorecard.passed).toBe(true);
+    expect(deepLinkReport.scorecard.overall).toBe(10);
+
+    const fallbackOpened: string[] = [];
+    const cdp = makeMockCdp();
+    let attachCalls = 0;
+    const coldStartReport = await runAuditSpec(
+      {
+        name: 'Cold Browser Attach Audit',
+        appPackage: 'com.android.chrome',
+        cdpUrlFilter: 'openplayers.live',
+        steps: [
+          { name: 'Open First Page', action: 'open_url', url: 'https://openplayers.live/', ms: 1 },
+          { name: 'Verify DOM', action: 'assert_cdp', expression: '(() => ({ ok: true }))()' },
+        ],
+      },
+      {
+        serial: 'DEV-CHROME',
+        async launch() {},
+        async openUrl(url) {
+          fallbackOpened.push(url);
+        },
+        async tap() {},
+        async swipe() {},
+        async screenshot() {
+          return Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+        },
+        async attachCdp() {
+          attachCalls += 1;
+          if (attachCalls === 1) {
+            throw new Error('No DevTools socket open yet');
+          }
+          return cdp;
+        },
+      },
+    );
+    expect(fallbackOpened).toEqual(['https://openplayers.live/']);
+    expect(attachCalls).toBe(2);
+    expect(coldStartReport.scorecard.cdpHealth).toBe(10);
+    expect(coldStartReport.scorecard.passed).toBe(true);
+    expect(coldStartReport.scorecard.overall).toBe(10);
+  });
 });
