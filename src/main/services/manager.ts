@@ -1,5 +1,6 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { promises as fs } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { app, dialog, nativeImage, shell, type BrowserWindow } from 'electron';
 import QRCode from 'qrcode';
@@ -16,6 +17,11 @@ import type {
   AppState,
   ArtefactDocument,
   ArtefactInput,
+  ArtemisDaemonStatus,
+  ArtemisHelperStatus,
+  ArtemisRunRequest,
+  ArtemisRunResponse,
+  ArtemisSessionSummary,
   CatalogApp,
   DeviceInfo,
   FramePayload,
@@ -24,6 +30,7 @@ import type {
   KeyAction,
   LayaCandidate,
   LayaChoice,
+  LocalVisionStatus,
   OcrBox,
   PhonePlatform,
   PhoneUiNode,
@@ -35,6 +42,8 @@ import type {
   ScreenshotRequest,
   Settings,
   ToolStatus,
+  VisionGroundRequest,
+  VisionGroundResult,
 } from '../../shared/types';
 import {
   BUILTIN_PHONE_MODELS,
@@ -44,12 +53,36 @@ import {
   makeCustomModel,
 } from '../../shared/phone-models';
 import type { NewPhoneModel, PhoneModel } from '../../shared/types';
-import { AdbClient, AdbError, prettyPackageName } from './adb';
+import { AdbClient, AdbError, parseWmSize, prettyPackageName } from './adb';
+import { ArtemisClient } from './artemis';
+import { ArtemisHelperClient } from './artemis-helper';
+import {
+  listPublishedAudits,
+  loadLatestPublishedAudit,
+  publishAuditToLibrary,
+  type AuditHandoff,
+  type PublishedAuditArtefact,
+} from './audit-library';
+import {
+  runAuditLoop,
+  runAuditSpec,
+  type AuditLoopOptions,
+  type AuditLoopSummary,
+  type AuditReport,
+  type AuditRuntime,
+  type AuditSpec,
+} from './audit-runner';
+import {
+  connectAndroidCdp,
+  listAndroidCdpTargets,
+  type CdpAdbTransport,
+} from './cdp-bridge';
 import { ScrcpyControl } from './scrcpy-control';
 import { DemoDevice, DEMO_HEIGHT, DEMO_WIDTH } from './demo';
 import { IosBridge } from './ios';
 import { LayaClient } from './laya';
 import { OcrService } from './ocr';
+import { LocalVisionGrounder } from './vision-grounder';
 
 const DEFAULT_SETTINGS: Settings = {
   fps: 5,
@@ -247,9 +280,14 @@ export class DeviceManager {
   } | null = null;
   private scrollBusy = false;
   private pendingScroll: { nx: number; ny: number; deltaX: number; deltaY: number } | null = null;
+  private readonly visionGrounder = new LocalVisionGrounder();
+  private readonly artemis = new ArtemisClient();
+  private readonly artemisHelper: ArtemisHelperClient;
+  private readonly artemisBusySerials = new Set<string>();
 
   constructor(private readonly options: ManagerOptions) {
     this.adb = new AdbClient(() => this.settings.adbPath);
+    this.artemisHelper = new ArtemisHelperClient(this.adb);
   }
 
   async init(): Promise<void> {
@@ -276,6 +314,8 @@ export class DeviceManager {
   dispose(): void {
     void this.androidControl?.stop();
     this.androidControl = null;
+    this.artemis.dispose();
+    void this.artemisHelper.dispose().catch(() => {});
     for (const timer of [
       this.engineTimer,
       this.pollTimer,
@@ -1564,6 +1604,408 @@ export class DeviceManager {
     }
     await fs.rm(dir, { recursive: true, force: true });
     return shots;
+  }
+
+  private activeOnlineAndroid(): DeviceInfo {
+    const device = this.activeDevice;
+    if (!device || device.platform !== 'android' || device.isDemo) {
+      throw new Error('Select a connected Android phone first.');
+    }
+    if (device.status !== 'online') {
+      throw new Error(`The phone is ${device.status}. Reconnect it and try again.`);
+    }
+    return device;
+  }
+
+  private cropPreview(
+    full: ReturnType<typeof nativeImage.createFromBuffer>,
+    bounds: { x: number; y: number; width: number; height: number },
+    imageSize: { width: number; height: number },
+  ): string | undefined {
+    try {
+      if (full.isEmpty()) return undefined;
+      const pad = Math.max(24, Math.round(Math.max(bounds.width, bounds.height) * 0.4));
+      const x = Math.max(0, Math.round(bounds.x - pad));
+      const y = Math.max(0, Math.round(bounds.y - pad));
+      const width = Math.max(16, Math.min(imageSize.width - x, Math.round(bounds.width + pad * 2)));
+      const height = Math.max(16, Math.min(imageSize.height - y, Math.round(bounds.height + pad * 2)));
+      const scaled = full
+        .crop({ x, y, width, height })
+        .resize({ width: Math.min(480, width), quality: 'good' });
+      return `data:image/jpeg;base64,${scaled.toJPEG(78).toString('base64')}`;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private async dumpAndroidHierarchyXml(serial: string): Promise<string> {
+    const fastXml = await this.artemisHelper.dumpXml(serial);
+    if (fastXml) return fastXml;
+    if (this.artemisBusySerials.has(serial)) {
+      throw new Error(
+        'ARTEMIS is driving this phone and the Accessibility Helper did not answer. Wait for the task to finish or stop it before dumping via UIAutomator.',
+      );
+    }
+    const inline = await this.adb
+      .text(serial, ['exec-out', 'uiautomator', 'dump', '/dev/tty'], 30_000)
+      .catch(() => '');
+    if (/<hierarchy[\s>]/.test(inline)) return inline;
+    const remote = `/sdcard/phoneexplorer-audit-${Date.now()}.xml`;
+    await this.adb.text(serial, ['shell', 'uiautomator', 'dump', remote], 30_000);
+    try {
+      return await this.adb.text(serial, ['exec-out', 'cat', remote], 20_000);
+    } finally {
+      void this.adb.text(serial, ['shell', 'rm', '-f', remote], 5_000).catch(() => undefined);
+    }
+  }
+
+  private cdpTransport(serial: string): CdpAdbTransport {
+    return {
+      listDevtoolsUnixSockets: () => this.adb.listDevtoolsUnixSockets(serial),
+      forward: (_serial, localPort, remote) => this.adb.forward(serial, localPort, remote),
+      removeForward: (_serial, localPort) => this.adb.removeForward(serial, localPort),
+    };
+  }
+
+  async cdpTargets(options: { socket?: string } = {}) {
+    const device = this.activeOnlineAndroid();
+    return await listAndroidCdpTargets({
+      serial: device.serial,
+      transport: this.cdpTransport(device.serial),
+      socket: options.socket,
+    });
+  }
+
+  async cdpInspect(
+    options: {
+      urlFilter?: string;
+      socket?: string;
+      targetId?: string;
+      expression?: string;
+      observeMs?: number;
+    } = {},
+  ) {
+    const device = this.activeOnlineAndroid();
+    const session = await connectAndroidCdp({
+      serial: device.serial,
+      transport: this.cdpTransport(device.serial),
+      urlFilter: options.urlFilter,
+      socket: options.socket,
+      targetId: options.targetId,
+    });
+    try {
+      if (options.observeMs && options.observeMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, options.observeMs));
+      }
+      const dom = await session.domMetrics();
+      const evalResult = options.expression
+        ? await session.evaluate(options.expression, true)
+        : undefined;
+      return {
+        target: session.target,
+        socket: session.socket,
+        dom,
+        evalResult,
+        diagnostics: session.snapshotDiagnostics(),
+      };
+    } finally {
+      await session.close();
+    }
+  }
+
+  async runAudit(
+    spec: AuditSpec,
+    options: {
+      outputDir?: string;
+      skipBackend?: boolean;
+      saveToLibrary?: boolean;
+      loop?: AuditLoopOptions & { enabled?: boolean };
+    } = {},
+  ): Promise<{
+    report: AuditReport;
+    loop: AuditLoopSummary | null;
+    published: PublishedAuditArtefact | null;
+  }> {
+    const device = this.activeOnlineAndroid();
+    const serial = device.serial;
+    const saveToLibrary = options.saveToLibrary ?? true;
+    const tempOutDir =
+      !options.outputDir && saveToLibrary ? join(tmpdir(), `phoneexplorer-audit-${Date.now()}`) : undefined;
+    const effectiveOutDir = options.outputDir || tempOutDir;
+
+    const runtime: AuditRuntime = {
+      serial,
+      outputDir: effectiveOutDir,
+      skipBackend: options.skipBackend,
+      launch: async (packageId) => {
+        await this.adb.launch(serial, packageId);
+      },
+      openUrl: (url) => this.adb.openUrl(serial, url),
+      tap: (x, y) => this.adb.tap(serial, x, y),
+      swipe: async (direction) => {
+        const sizeOut = await this.adb.text(serial, ['shell', 'wm', 'size'], 8_000).catch(() => '');
+        const size = parseWmSize(sizeOut) ?? device.resolution ?? { width: 1080, height: 2400 };
+        const cx = Math.round(size.width / 2);
+        const cy = Math.round(size.height / 2);
+        const dx = Math.round(size.width * 0.35);
+        const dy = Math.round(size.height * 0.28);
+        if (direction === 'up') await this.adb.swipe(serial, cx, cy + dy, cx, cy - dy, 280);
+        else if (direction === 'down') await this.adb.swipe(serial, cx, cy - dy, cx, cy + dy, 280);
+        else if (direction === 'left') await this.adb.swipe(serial, cx + dx, cy, cx - dx, cy, 280);
+        else await this.adb.swipe(serial, cx - dx, cy, cx + dx, cy, 280);
+      },
+      screenshot: () => this.adb.screenshot(serial),
+      dumpXml: () => this.dumpAndroidHierarchyXml(serial),
+      attachCdp: (urlFilter, socket) =>
+        connectAndroidCdp({
+          serial,
+          transport: this.cdpTransport(serial),
+          urlFilter,
+          socket,
+        }),
+    };
+
+    try {
+      const useLoop = Boolean(options.loop?.enabled || (options.loop?.maxRuns ?? 1) > 1);
+      let report: AuditReport;
+      let loopSummary: AuditLoopSummary | null = null;
+      if (useLoop) {
+        const res = await runAuditLoop(spec, runtime, options.loop);
+        report = res.bestReport;
+        loopSummary = res.loop;
+      } else {
+        report = await runAuditSpec(spec, runtime);
+      }
+
+      let published: PublishedAuditArtefact | null = null;
+      if (saveToLibrary) {
+        const libraryRoot = await this.ensureScreenshotDir();
+        const artefactRoot = await this.ensureArtefactDir();
+        published = await publishAuditToLibrary(report, {
+          libraryRoot,
+          artefactRoot,
+          deviceName: device.name,
+        });
+        this.emitState();
+        this.log(
+          report.scorecard.passed ? 'success' : 'warn',
+          `Audit artefact saved (${report.scorecard.overall}/10)`,
+          published.handoff.artefactHtmlPath,
+        );
+      }
+
+      return { report, loop: loopSummary, published };
+    } finally {
+      if (tempOutDir) {
+        await fs.rm(tempOutDir, { recursive: true, force: true }).catch(() => undefined);
+      }
+    }
+  }
+
+  async latestAuditArtefact(specName?: string): Promise<AuditHandoff | null> {
+    const artefactRoot = await this.ensureArtefactDir();
+    return await loadLatestPublishedAudit({ artefactRoot, specName });
+  }
+
+  async listAuditArtefacts(limit?: number): Promise<AuditHandoff[]> {
+    const artefactRoot = await this.ensureArtefactDir();
+    return await listPublishedAudits({ artefactRoot, limit });
+  }
+
+  async visionGroundStatus(): Promise<LocalVisionStatus> {
+    return await this.visionGrounder.status();
+  }
+
+  async visionGround(input: VisionGroundRequest): Promise<VisionGroundResult> {
+    const started = Date.now();
+    const device = this.activeOnlineAndroid();
+    const shotStarted = Date.now();
+    const pngBuffer = await this.adb.screenshot(device.serial);
+    const screenshotMs = Date.now() - shotStarted;
+
+    const full = nativeImage.createFromBuffer(pngBuffer);
+    if (full.isEmpty()) {
+      throw new Error('Could not decode screenshot from device.');
+    }
+    const rawSize = full.getSize();
+    const deviceSize = device.resolution ?? rawSize;
+    const resized = rawSize.width > 720 ? full.resize({ width: 720, quality: 'good' }) : full;
+    const imageBase64 = resized.toJPEG(82).toString('base64');
+
+    const modelStarted = Date.now();
+    const grounded = await this.visionGrounder.ground({
+      goal: input.goal,
+      imageBase64,
+      width: deviceSize.width,
+      height: deviceSize.height,
+      model: input.model,
+    });
+    const modelMs = Date.now() - modelStarted;
+
+    const minConfidence = typeof input.minConfidence === 'number' ? input.minConfidence : 0.45;
+    const allowDestructive = Boolean(input.allowDestructive);
+    const lowConfidence = !grounded.found || grounded.confidence < minConfidence;
+    const safetyBlock = grounded.found && ((grounded.destructive && !allowDestructive) || lowConfidence);
+    const blockedBySafety = Boolean(input.execute) && safetyBlock;
+
+    let executed = false;
+    let hint: string | undefined;
+    if (!grounded.found) {
+      hint = 'No matching UI element was visible on the current screen.';
+    } else if (grounded.destructive && !allowDestructive) {
+      hint = 'Marked destructive; pass allowDestructive: true to allow tapping.';
+    } else if (lowConfidence) {
+      hint = `Confidence ${Math.round(grounded.confidence * 100)}% is below the ${Math.round(minConfidence * 100)}% threshold.`;
+    }
+
+    if (input.execute && !blockedBySafety && grounded.found && grounded.pixel) {
+      if (this.artemisBusySerials.has(device.serial)) {
+        throw new Error('Stop the active ARTEMIS task before sending Vision taps.');
+      }
+      await this.adb.tap(device.serial, grounded.pixel.x, grounded.pixel.y);
+      executed = true;
+      this.log(
+        'info',
+        'Local Vision tapped',
+        `${grounded.label} (${grounded.pixel.x}, ${grounded.pixel.y})`,
+      );
+    }
+
+    let preview: string | undefined;
+    if (input.includeImage !== false && grounded.bounds) {
+      const scaleX = rawSize.width / Math.max(1, deviceSize.width);
+      const scaleY = rawSize.height / Math.max(1, deviceSize.height);
+      preview = this.cropPreview(
+        full,
+        {
+          x: Math.round(grounded.bounds.x * scaleX),
+          y: Math.round(grounded.bounds.y * scaleY),
+          width: Math.round(grounded.bounds.width * scaleX),
+          height: Math.round(grounded.bounds.height * scaleY),
+        },
+        rawSize,
+      );
+    }
+
+    return {
+      ok: grounded.found,
+      goal: input.goal,
+      model: grounded.model,
+      found: grounded.found,
+      label: grounded.label,
+      reason: grounded.reason,
+      confidence: grounded.confidence,
+      destructive: grounded.destructive,
+      blockedBySafety,
+      executed,
+      pixel: grounded.pixel,
+      normalized: grounded.normalized,
+      bounds: grounded.bounds,
+      device: {
+        serial: device.serial,
+        name: device.name,
+        width: deviceSize.width,
+        height: deviceSize.height,
+      },
+      timings: {
+        screenshotMs,
+        modelMs,
+        totalMs: Date.now() - started,
+      },
+      ...(preview ? { preview } : {}),
+      ...(hint ? { hint } : {}),
+      ...(!grounded.found ? { error: hint } : {}),
+    };
+  }
+
+  private syncArtemisBusy(status: ArtemisDaemonStatus): void {
+    this.artemisBusySerials.clear();
+    if (!status.running) return;
+    for (const task of status.activeTasks) {
+      if (task.deviceId) this.artemisBusySerials.add(task.deviceId);
+    }
+  }
+
+  async artemisStatus(): Promise<ArtemisDaemonStatus> {
+    const base = await this.artemis.getStatus();
+    this.syncArtemisBusy(base);
+    const active = this.activeDevice;
+    const helper =
+      active && !active.isDemo && active.platform === 'android' && active.status === 'online'
+        ? await this.artemisHelper.status(active.serial).catch(() => null)
+        : null;
+    return { ...base, helper };
+  }
+
+  async artemisStartDaemon(): Promise<ArtemisDaemonStatus> {
+    const started = await this.artemis.startDaemon();
+    this.log('info', 'ARTEMIS daemon ready', started.baseUrl);
+    return await this.artemisStatus();
+  }
+
+  async artemisStopDaemon(): Promise<{ stopped: boolean }> {
+    this.artemisBusySerials.clear();
+    const res = await this.artemis.stopDaemon();
+    if (res.stopped) this.log('info', 'ARTEMIS daemon stopped');
+    return res;
+  }
+
+  async artemisInstallHelper(): Promise<ArtemisHelperStatus> {
+    const device = this.activeOnlineAndroid();
+    await this.artemis.installHelper(device.serial);
+    const helperStatus = await this.artemisHelper.status(device.serial);
+    this.log(
+      'success',
+      'ARTEMIS Accessibility Helper ready',
+      `v${helperStatus.versionCode ?? '?'} on ${device.serial}`,
+    );
+    return helperStatus;
+  }
+
+  async artemisRun(input: ArtemisRunRequest): Promise<ArtemisRunResponse> {
+    const device = this.activeOnlineAndroid();
+    if (this.phoneRecording && this.phoneRecording.serial === device.serial) {
+      throw new Error('Stop the active PhoneExplorer recording before starting ARTEMIS.');
+    }
+    const current = await this.artemis.getStatus();
+    if (!current.reachable) {
+      await this.artemis.startDaemon();
+    }
+    this.artemisBusySerials.add(device.serial);
+    try {
+      const response = await this.artemis.runTask({
+        ...input,
+        deviceSerial: device.serial,
+      });
+      if (!response.ok) {
+        this.artemisBusySerials.delete(device.serial);
+        this.log('warn', 'ARTEMIS rejected task', response.error ?? response.status);
+      } else {
+        this.log('info', 'ARTEMIS started', `${response.profile} · ${response.goal}`);
+      }
+      return response;
+    } catch (error) {
+      this.artemisBusySerials.delete(device.serial);
+      throw error;
+    }
+  }
+
+  async artemisStop(sessionId?: string): Promise<{ ok: boolean; status: string; sessionId?: string | null }> {
+    const device = this.activeDevice;
+    const serial = device && !device.isDemo && device.platform === 'android' ? device.serial : undefined;
+    const result = await this.artemis.stopTask({ sessionId, deviceId: serial });
+    if (serial) this.artemisBusySerials.delete(serial);
+    this.log('info', 'ARTEMIS task stopped', sessionId ?? result.status);
+    return result;
+  }
+
+  async artemisSession(sessionId: string): Promise<ArtemisSessionSummary> {
+    const summary = await this.artemis.getSession(sessionId);
+    const terminal = new Set(['completed', 'failed', 'stopped', 'error', 'cancelled', 'idle']);
+    if (summary.deviceSerial && terminal.has(summary.status.toLowerCase())) {
+      this.artemisBusySerials.delete(summary.deviceSerial);
+    }
+    return summary;
   }
 
   async restartAndroidApp(packageName: string): Promise<void> {

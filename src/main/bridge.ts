@@ -6,6 +6,7 @@ import { app } from 'electron';
 import type { AppState, ArtefactSection, KeyAction, Screenshot } from '../shared/types';
 import type { DeviceManager } from './services/manager';
 import { AUTOMATION_PATHS, createAutomationRoutes } from './bridge-automation';
+import { AUDIT_GET_PATHS, AUDIT_POST_PATHS, createAuditRoutes } from './bridge-audit';
 
 const KEY_ACTIONS = new Set<KeyAction>([
   'home',
@@ -184,6 +185,7 @@ export async function startMcpBridge({ manager }: BridgeOptions): Promise<Bridge
   const file = join(app.getPath('userData'), 'mcp-bridge.json');
   let server: Server;
   const automation = createAutomationRoutes(manager);
+  const audit = createAuditRoutes(manager);
   const handler = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     try {
       const origin = req.socket.remoteAddress ?? '';
@@ -244,6 +246,10 @@ export async function startMcpBridge({ manager }: BridgeOptions): Promise<Bridge
       }
       if (method === 'GET' && path === '/v1/artefact') {
         json(res, 200, { ok: true, artefact: artSummary(await manager.getArtefact()) });
+        return;
+      }
+      if (method === 'GET' && AUDIT_GET_PATHS.has(path)) {
+        json(res, 200, { ok: true, ...(await audit.handleGet(path, url)) });
         return;
       }
 
@@ -327,6 +333,10 @@ export async function startMcpBridge({ manager }: BridgeOptions): Promise<Bridge
       }
       if (AUTOMATION_PATHS.has(path)) {
         json(res, 200, { ok: true, ...(await automation.handle(path, input)) });
+        return;
+      }
+      if (AUDIT_POST_PATHS.has(path)) {
+        json(res, 200, { ok: true, ...(await audit.handlePost(path, input)) });
         return;
       }
       if (path === '/v1/artefacts') {

@@ -60,6 +60,13 @@ try {
     'phone_scroll_until_visible',
     'phone_open_url',
     'phone_run_flow',
+    'phone_cdp_targets',
+    'phone_cdp_inspect',
+    'phone_audit_run',
+    'phone_audit_latest',
+    'phone_audit_list',
+    'phone_ui_ground',
+    'phone_artemis_status',
   ]) {
     if (!names.includes(needed)) throw new Error(`missing MCP tool ${needed}`);
   }

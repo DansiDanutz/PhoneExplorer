@@ -52,9 +52,9 @@ is a [HyperFrames](https://hyperframes.heygen.com) project in [`site/film`](site
 | **Live mirror**<br>scrcpy H.264 video decoded on the Mac's GPU with WebCodecs. Measured 58 fps on the phone screen, first frame in under a second. Click, drag, scroll and type straight into the phone. | ![Live mirror of an Android phone at 60 fps](docs/screenshots/live-mirror.png) |
 | **Desktop mode**<br>A second 1920×1080 display on the phone with a desktop launcher, windows, hover and right-click menus. Use the phone like a computer, full-window on your Mac. | ![Desktop mode showing a GitHub page on the phone's desktop](docs/screenshots/desktop-mode.png) |
 | **Agent automation**<br>Claude Code, Codex or any MCP client can read the screen as named elements, tap by text, wait, assert and run whole test flows, with screenshots as evidence. | ![PhoneExplorer with Google Play and the Discover panel](docs/screenshots/home.png) |
-| **Screenshots, recordings and Artefacts**<br>⌘S or `phone_screenshot` saves to a dated Library. A recording keeps the phone's own video plus a screenshot every two seconds, and Artefacts turns any set of screenshots into a Pages-style document. In a real agent run, one 36 s recording of Google Translate became 20 timed screenshots, 4 video keyframes and a 6-screen “Google Translate: screen map” document. | ![Artefacts tab with a document an agent created](docs/screenshots/artefacts-agent.webp) |
+| **App auditing, CDP & Local Vision**<br>Forward Android Chrome / WebAPK DevTools over ADB, run declarative flows with `--loop` until `10/10`, score console/network/WebSocket/overflow health, locate canvas controls with local Ollama vision, and save next-task handoff Artefacts straight to Library. | ![Artefacts tab with a document an agent created](docs/screenshots/artefacts-agent.webp) |
 
-Read more: [Live mirror and desktop mode](docs/MIRROR.md) · [Agent automation](docs/AUTOMATION.md) · [MCP setup](docs/MCP.md)
+Read more: [Live mirror and desktop mode](docs/MIRROR.md) · [Agent automation](docs/AUTOMATION.md) · [App auditing, CDP & Vision](docs/AUDIT.md) · [MCP setup](docs/MCP.md)
 
 > **The store stays on the phone.** PhoneExplorer deep-links the real listing and watches
 > the device's package list. It never asks for an Apple ID or Google password, never
@@ -77,7 +77,9 @@ Read more: [Live mirror and desktop mode](docs/MIRROR.md) · [Agent automation](
 | **MCP server** for Claude Code, Codex and any MCP client | **Demo lab**: a simulated Pixel and iPhone with a working store | **The store stays on the phone**: no Apple ID or Google password |
 | **Snapshot** the screen as refs like `@e12 Button "×"` | **Phone models**: 18 built-in profiles plus your own | **Local bridge**: token-protected, on your Mac |
 | **Tap, wait, assert** by text, ref or id, with OCR fallback | **[iPhone web preview](#iphone-web-preview)**: your site in WebKit, 54 iPhone profiles | **Open source**: MIT |
-| **Flows** up to 60 steps, with evidence on failure | **Themes**: three stage presets | |
+| **ADB → CDP diagnostics** for Chrome, WebAPKs and WebViews | **Themes**: three stage presets | |
+| **Declarative audits**: loop-to-10 scorecard + Library handoff | | |
+| **Flows & Vision**: 60-step Maestro flows, Ollama vision + optional ARTEMIS | | |
 | **Mac automation**: 67 `desktop_*` tools on the same connection | | |
 
 ## Why
@@ -147,6 +149,24 @@ The ideas come from [mobile-mcp](https://github.com/mobile-next/mobile-mcp),
 [agent-device](https://github.com/callstack/agent-device) and
 [Maestro](https://github.com/mobile-dev-inc/Maestro); an OCR fallback covers games and
 canvases the UI tree cannot see. Details: [docs/AUTOMATION.md](docs/AUTOMATION.md).
+
+### App auditing, CDP diagnostics & loop-to-10
+
+Run repeatable real-device audits from the CLI (`npm run audit`) or MCP (`phone_audit_run`).
+PhoneExplorer bridges Android Chrome / WebAPK DevTools sockets over ephemeral ADB port
+forwarding (zero leftover forwards), checks console errors, JS exceptions, failed HTTP
+requests, WebSocket health, and horizontal overflow, and scores the run from `0` to `10`.
+
+```bash
+npm run audit -- audits/example-pwa.audit.json --loop --target-score 10
+npm run audit -- --latest
+```
+
+Every run archives prior same-day documents safely, saves the screenshots to **Library**,
+and writes a `handoff.json` + HTML Artefact (`phone_audit_latest`) so the next task
+inherits the scorecard, open findings, and visual proof. See
+[docs/AUDIT.md](docs/AUDIT.md) for the full spec, Local Vision (`phone_ui_ground`), and
+optional ARTEMIS runner.
 
 ### The demo lab
 
@@ -310,6 +330,8 @@ Install the matching WebKit engine from the source checkout once per version:
 │  ├─ IosBridge          → idb / libimobiledevice / devicectl           │
 │  ├─ scrcpy mirror      → H.264 video + input over one session         │
 │  ├─ PhoneAutomation    → snapshot, selectors, waits, flows (MCP)      │
+│  ├─ Audit + CDP        → ADB DevTools, loop-to-10, Library handoff    │
+│  ├─ Vision & ARTEMIS   → local Ollama grounding + optional task agent │
 │  ├─ DemoDevice ×2      → deterministic SVG phone screens              │
 │  ├─ install watcher    → pm list packages / idb list-apps             │
 │  └─ preview engine     → PNG → nativeImage → JPEG → IPC               │
@@ -361,6 +383,8 @@ npm run e2e:library  # screenshot button, Library preview, delete, native-resolu
 npm run e2e:phone-artefacts # device-only recording test (real Android, ffmpeg, Tesseract)
 npm run e2e:real     # Playwright + a fake adb: discovery, mirror, install, gestures, launch
 npm run e2e:mcp      # MCP bridge: auth, phone tools, flow validation
+npm run audit -- audits/example-pwa.audit.json   # real Android + CDP audit runner
+npm run audit -- --latest                        # inspect latest saved Library handoff
 npm run smoke:automation # device-only: snapshot, tap, flow on a real Android phone
 npm run showcase     # regenerate docs/showcase screenshots
 npm run icon        # rebuild build/icon.png + icon.icns
@@ -411,7 +435,12 @@ src/
       scrcpy-mirror.ts       live video session (phone screen or 1920×1080 desktop)
       mirror-input.ts        mouse, wheel, keyboard and clipboard over scrcpy
       automation/            snapshot refs, selectors, waits and flows for agents
-    bridge.ts · bridge-automation.ts   token-authenticated local bridge for MCP
+      cdp-bridge.ts          ADB → Chrome/WebView/WebAPK DevTools diagnostics
+      audit-runner.ts        declarative audit runner, 0-10 scorecard & loop-to-10
+      audit-library.ts       Library + Artefacts persistence & next-task handoff
+      vision-grounder.ts     local Ollama vision pixel grounding
+      artemis.ts · artemis-helper.ts   optional Google ARTEMIS daemon + helper
+    bridge.ts · bridge-automation.ts · bridge-audit.ts   token-authenticated MCP bridge
       demo.ts                interactive simulated phones (SVG scene engine)
   preload/index.ts           contextBridge API
   renderer/                  React UI (no UI framework, hand-built design system)

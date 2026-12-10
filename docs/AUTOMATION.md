@@ -17,6 +17,8 @@ that the UI tree hides (games, Unity/Flutter canvases, some WebViews), and
 **evidence**: a failed flow returns the screen's elements and a Library
 screenshot you can drop into an Artefact.
 
+For WebView / Chrome WebAPK DevTools diagnostics, looped `0–10` audits with next-task Library handoffs, and local Ollama vision grounding, see [AUDIT.md](AUDIT.md).
+
 ## Agent loop
 
 1. `phone_snapshot`: one line per element, e.g.
