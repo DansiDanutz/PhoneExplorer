@@ -184,6 +184,34 @@
   color: var(--text-2);
 }
 
+.update-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--accent-line);
+  border-radius: 7px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 8.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: background 0.18s var(--ease), border-color 0.18s var(--ease);
+}
+
+.update-chip:hover {
+  background: rgba(216, 255, 99, 0.2);
+  border-color: var(--ring);
+}
+
+.update-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-wide);
+}
+
 .icon-btn {
   width: 32px;
   height: 32px;

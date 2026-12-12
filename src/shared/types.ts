@@ -407,6 +407,19 @@ export interface PhoneAPI {
   clearActivity(): Promise<void>;
   subscribe(listener: (event: ServerEvent) => void): () => void;
   onNavigate(listener: (view: string) => void): () => void;
+  getUpdateStatus(): Promise<UpdateStatus | null>;
+  openUpdate(): Promise<void>;
+  onUpdate(listener: (status: UpdateStatus) => void): () => void;
+}
+
+export interface UpdateStatus {
+  current: string;
+  latest: string;
+  available: boolean;
+  url: string;
+  checkedAt: number;
+  /** True when GitHub couldn't be reached and this is the last cached answer. */
+  stale: boolean;
 }
 
 export interface QrPayload {
