@@ -1,5 +1,5 @@
-import type { ReactElement } from 'react';
-import type { AppState } from '@shared/types';
+import { useEffect, useState, type ReactElement } from 'react';
+import type { AppState, UpdateStatus } from '@shared/types';
 import type { PhoneActions } from '../hooks/usePhone';
 import { Icon } from '../lib/icons';
 
@@ -8,6 +8,25 @@ interface TitleBarProps {
   actions: PhoneActions;
   onOpenSettings: () => void;
   onOpenConnect: () => void;
+}
+
+function useUpdateStatus(): UpdateStatus | null {
+  const [status, setStatus] = useState<UpdateStatus | null>(null);
+  useEffect(() => {
+    let active = true;
+    window.phone
+      .getUpdateStatus()
+      .then((next) => {
+        if (active && next) setStatus(next);
+      })
+      .catch((error: unknown) => console.warn('[update] status unavailable', error));
+    const unsubscribe = window.phone.onUpdate(setStatus);
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+  return status;
 }
 
 export function TitleBar({
@@ -21,6 +40,7 @@ export function TitleBar({
   const active = state.devices.find((device) => device.id === state.activeDeviceId) ?? null;
   const toolsReady = state.tools.filter((tool) => tool.found).length;
   const isMac = state.platform === 'darwin';
+  const update = useUpdateStatus();
   return (
     <header className={`titlebar ${isMac ? 'is-mac' : ''}`}>
       <div className="titlebar-left">
@@ -46,6 +66,17 @@ export function TitleBar({
       </div>
 
       <div className="titlebar-right">
+        {update?.available ? (
+          <button
+            type="button"
+            className="update-chip"
+            onClick={() => void window.phone.openUpdate()}
+            title={`PhoneExplorer ${update.latest} is available (you have ${update.current}). Opens the release page.`}
+          >
+            <Icon name="download" size={12} />
+            Update available · v{update.latest}
+          </button>
+        ) : null}
         <button
           type="button"
           className={`tool-chip ${toolsReady === state.tools.length ? 'ok' : 'warn'}`}

@@ -23,6 +23,7 @@ import { openWebPreview, closeWebPreviews, previewModels } from './services/web-
 import { DeviceManager } from './services/manager';
 import { startMcpBridge, type BridgeHandle } from './bridge';
 import { registerMirrorIpc } from './mirror-ipc';
+import { registerUpdateIpc, type UpdateHandle } from './update-ipc';
 
 const isDev = !app.isPackaged;
 
@@ -46,6 +47,7 @@ if (!gotLock) {
 let mainWindow: BrowserWindow | null = null;
 let manager: DeviceManager | null = null;
 let mcpBridge: BridgeHandle | null = null;
+let updates: UpdateHandle | null = null;
 
 function argValue(flag: string): string | null {
   const index = process.argv.indexOf(flag);
@@ -129,6 +131,7 @@ function buildMenu(): void {
             label: 'PhoneExplorer',
             submenu: [
               { role: 'about' as const },
+              { label: 'Check for Updates…', click: () => void updates?.checkFromMenu() },
               { type: 'separator' as const },
               { role: 'hide' as const },
               { role: 'hideOthers' as const },
@@ -184,6 +187,12 @@ function buildMenu(): void {
     {
       label: 'Help',
       submenu: [
+        ...(isMac
+          ? []
+          : [
+              { label: 'Check for Updates…', click: () => void updates?.checkFromMenu() },
+              { type: 'separator' as const },
+            ]),
         {
           label: 'Open-source research notes',
           click: () => void shell.openExternal('https://github.com/DansiDanutz/PhoneExplorer#readme'),
@@ -322,6 +331,7 @@ app.whenReady().then(async () => {
   }
   registerIpc(instance);
   mirrorHandle = registerMirrorIpc({ manager: instance, getWindow: () => mainWindow });
+  updates = registerUpdateIpc({ getWindow: () => mainWindow, checkOnLaunch: !isAutomation });
   buildMenu();
 
   if (screenshotPath) {

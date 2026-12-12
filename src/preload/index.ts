@@ -9,6 +9,7 @@ import type {
   ScreenshotRequest,
   ServerEvent,
   Settings,
+  UpdateStatus,
 } from '../shared/types';
 
 const invoke = <T>(channel: string, ...args: unknown[]): Promise<T> =>
@@ -94,6 +95,15 @@ const api: PhoneAPI = {
     };
     ipcRenderer.on('phone:navigate', wrapped);
     return () => ipcRenderer.removeListener('phone:navigate', wrapped);
+  },
+  getUpdateStatus: () => invoke('phone:update:status'),
+  openUpdate: () => invoke('phone:update:open'),
+  onUpdate: (listener: (status: UpdateStatus) => void) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, status: UpdateStatus): void => {
+      listener(status);
+    };
+    ipcRenderer.on('phone:update', wrapped);
+    return () => ipcRenderer.removeListener('phone:update', wrapped);
   },
 };
 
