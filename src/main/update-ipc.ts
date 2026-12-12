@@ -52,6 +52,19 @@ function fakeFetch(tag: string): (input: string) => Promise<Response> {
     new Response(JSON.stringify({ tag_name: tag, html_url: RELEASES_PAGE }), { status: 200 });
 }
 
+function menuMessage(status: UpdateStatus | null): string {
+  if (!status) return "Couldn't reach GitHub to check for updates. Try again later.";
+  if (status.stale) {
+    const when = new Date(status.checkedAt).toLocaleString();
+    return status.available
+      ? `Couldn't reach GitHub just now. When last checked (${when}), PhoneExplorer ${status.latest} was available. You have ${status.current}.`
+      : `Couldn't reach GitHub to check for updates. The last successful check was ${when}. Try again later.`;
+  }
+  return status.available
+    ? `PhoneExplorer ${status.latest} is available. You have ${status.current}.`
+    : `You're up to date. PhoneExplorer ${status.current} is the latest version.`;
+}
+
 export function registerUpdateIpc({ getWindow, checkOnLaunch }: UpdateIpcOptions): UpdateHandle {
   const fakeLatest = app.isPackaged ? undefined : process.env[FAKE_LATEST_ENV];
   const cache = fileCache(join(app.getPath('userData'), CACHE_FILE));
@@ -91,11 +104,7 @@ export function registerUpdateIpc({ getWindow, checkOnLaunch }: UpdateIpcOptions
     checkFromMenu: async () => {
       const status = await run(true);
       const window = getWindow();
-      const message = !status
-        ? "Couldn't reach GitHub to check for updates. Try again later."
-        : status.available
-          ? `PhoneExplorer ${status.latest} is available. You have ${status.current}.`
-          : `You're up to date. PhoneExplorer ${status.current} is the latest version.`;
+      const message = menuMessage(status);
       const buttons = status?.available ? ['Open release page', 'Later'] : ['OK'];
       const options = { type: 'info' as const, message, buttons, defaultId: 0, cancelId: buttons.length - 1 };
       const result = window ? await dialog.showMessageBox(window, options) : await dialog.showMessageBox(options);

@@ -77,6 +77,7 @@ describe('checkForUpdate', () => {
       available: true,
       url: 'https://github.com/DansiDanutz/PhoneExplorer/releases/tag/v0.4.0',
       checkedAt: NOW,
+      stale: false,
     });
     expect(fetchImpl).toHaveBeenCalledOnce();
     expect(cache.stored()).toEqual({ latest: '0.4.0', url: status?.url, checkedAt: NOW });
@@ -101,6 +102,7 @@ describe('checkForUpdate', () => {
 
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(status?.available).toBe(true);
+    expect(status?.stale).toBe(false);
     expect(status?.latest).toBe('0.5.0');
   });
 
@@ -123,7 +125,19 @@ describe('checkForUpdate', () => {
 
     expect(status?.latest).toBe('0.4.0');
     expect(status?.available).toBe(true);
+    expect(status?.stale).toBe(true);
     expect(cache.stored()?.checkedAt).toBe(NOW - 7 * HOUR);
+  });
+
+  test('marks a forced check that falls back to the cache as stale, not up to date', async () => {
+    const cache = memoryCache({ latest: '0.3.0', url: RELEASES_PAGE, checkedAt: NOW - 30 * 24 * HOUR });
+    const fetchImpl = vi.fn(async () => {
+      throw new TypeError('fetch failed');
+    });
+
+    const status = await checkForUpdate({ currentVersion: '0.3.0', fetchImpl, cache, now: () => NOW, force: true });
+
+    expect(status).toMatchObject({ available: false, stale: true, checkedAt: NOW - 30 * 24 * HOUR });
   });
 
   test('returns null quietly when offline with no cache', async () => {

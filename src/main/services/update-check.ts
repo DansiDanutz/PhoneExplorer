@@ -98,13 +98,14 @@ function safeReleaseUrl(url: unknown): string {
   return typeof url === 'string' && url.startsWith(RELEASE_URL_PREFIX) ? url : RELEASES_PAGE;
 }
 
-function toStatus(currentVersion: string, cache: UpdateCache): UpdateStatus {
+function toStatus(currentVersion: string, cache: UpdateCache, stale: boolean): UpdateStatus {
   return {
     current: currentVersion,
     latest: cache.latest,
     available: compareVersions(cache.latest, currentVersion) === 1,
     url: cache.url,
     checkedAt: cache.checkedAt,
+    stale,
   };
 }
 
@@ -144,8 +145,8 @@ async function fetchLatest(options: CheckOptions, checkedAt: number): Promise<Up
 
 /**
  * Returns the update status, from a fresh cache when possible. Offline,
- * rate-limited or malformed answers fall back to the last cached result, or
- * null when there is none. Never throws.
+ * rate-limited or malformed answers fall back to the last cached result,
+ * marked stale, or null when there is none. Never throws.
  */
 export async function checkForUpdate(options: CheckOptions): Promise<UpdateStatus | null> {
   const now = options.now ?? Date.now;
@@ -153,16 +154,16 @@ export async function checkForUpdate(options: CheckOptions): Promise<UpdateStatu
   const cached = await readCache(options.cache);
 
   if (!options.force && cached && now() - cached.checkedAt < ttl) {
-    return toStatus(options.currentVersion, cached);
+    return toStatus(options.currentVersion, cached, false);
   }
 
   const fresh = await fetchLatest(options, now());
-  if (!fresh) return cached ? toStatus(options.currentVersion, cached) : null;
+  if (!fresh) return cached ? toStatus(options.currentVersion, cached, true) : null;
 
   try {
     await options.cache.write(fresh);
   } catch (error) {
     console.warn('[update-check] cache write failed', error);
   }
-  return toStatus(options.currentVersion, fresh);
+  return toStatus(options.currentVersion, fresh, false);
 }

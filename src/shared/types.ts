@@ -418,6 +418,8 @@ export interface UpdateStatus {
   available: boolean;
   url: string;
   checkedAt: number;
+  /** True when GitHub couldn't be reached and this is the last cached answer. */
+  stale: boolean;
 }
 
 export interface QrPayload {
