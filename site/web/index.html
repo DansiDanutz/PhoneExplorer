@@ -7,7 +7,12 @@
   <meta name="description" content="PhoneExplorer mirrors your Android phone on your Mac at 60 fps, turns it into a 1920×1080 desktop, and lets AI agents test apps on it over MCP. Free and open source.">
   <meta property="og:title" content="PhoneExplorer — your phone, on your Mac. Live.">
   <meta property="og:description" content="A 60 fps live mirror, a 1920×1080 desktop mode and agent automation over MCP. Open source.">
-  <meta property="og:image" content="/assets/film-poster.jpg">
+  <meta property="og:url" content="https://phoneexplorerapp.vercel.app/">
+  <meta property="og:image" content="https://phoneexplorerapp.vercel.app/assets/film-poster.jpg">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://phoneexplorerapp.vercel.app/">
   <meta name="theme-color" content="#07080a">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='14' y='4' width='36' height='56' rx='9' fill='%23d8ff63'/%3E%3Crect x='19' y='10' width='26' height='40' rx='4' fill='%2307080a'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -17,6 +22,7 @@
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
+  <canvas id="stars" class="stars" aria-hidden="true"></canvas>
   <header class="nav">
     <a class="brand" href="#top" aria-label="PhoneExplorer home"><span class="brand-mark" aria-hidden="true"></span>PhoneExplorer</a>
     <nav aria-label="Main navigation">
@@ -75,13 +81,13 @@
 
     <section id="film" class="film" aria-labelledby="film-title">
       <div class="section-head">
-        <p class="kicker">The film · 115 s · sound on</p>
-        <h2 id="film-title">One real session, five things it does</h2>
-        <p>Google Translate on a Galaxy S24+: screenshot it, record it into a Library and an Artefact, drive it over MCP, debug a failing test (ţ, not ț) and map its screens. Every ref, number and error in the film comes from that session.</p>
+        <p class="kicker">The film · 3 min 13 s · sound on</p>
+        <h2 id="film-title">Take an app apart. Build your own. Ship it.</h2>
+        <p>One night on a Galaxy S24+: map GrokBot's screens, build Pocketpals from what we learned, catch a failing test, fix it and score it 10/10. Then every feature, one chapter each: mirror, screenshots, recording, MCP, screen maps, audits and the demo lab. Every number in the film comes from that session.</p>
       </div>
       <div class="film-stage">
         <div class="film-frame reveal-3d">
-          <video src="/assets/film.mp4" poster="/assets/film-poster.jpg" width="1280" height="720" controls playsinline preload="metadata" aria-label="115-second film: one real Google Translate session in PhoneExplorer, with music"></video>
+          <video src="/assets/film.mp4" poster="/assets/film-poster.jpg" width="1280" height="720" controls playsinline preload="metadata" aria-label="3-minute film: a real GrokBot and Pocketpals session in PhoneExplorer, then every feature, with music"></video>
         </div>
       </div>
       <ol class="loop" aria-label="Why it works for agents">
@@ -147,6 +153,17 @@
         </div>
         <figure class="feature-shot tilt-card"><img src="/assets/artefacts.webp" width="1440" height="726" loading="lazy" alt="Artefacts tab with the Google Translate: screen map document an agent just created"></figure>
       </article>
+
+      <article id="audit" class="feature reveal-3d">
+        <div class="feature-text">
+          <span class="feature-num">05</span>
+          <h3>Audit any app on a real phone</h3>
+          <p>One call, <code>phone_audit_run</code>, launches the app, walks your steps and scores what it saw: the UI, the DevTools console and network over the ADB → CDP bridge, and the layout on the real screen. Every run is saved as an Artefact with an HTML report and a <code>handoff.json</code> for the next task.</p>
+          <ul class="ticks"><li>UI, DevTools, layout and backend checks</li><li>Console errors, failed requests and overflow, counted</li><li>Screenshots of every step as evidence</li></ul>
+          <p class="proof">Real run: Pocketpals on a Galaxy S24+ scored 10/10, 4 of 4 steps in 5553 ms, with 0 console errors, 0 failed requests and 0 overflow.</p>
+        </div>
+        <figure class="feature-shot tilt-card"><img src="/assets/audit.webp" width="1440" height="884" loading="lazy" alt="PhoneExplorer 0.3.0 with Pocketpals live on a Galaxy S24+ and the Make a pal sheet open"></figure>
+      </article>
     </section>
 
     <section id="all" class="all" aria-labelledby="all-title">
@@ -191,6 +208,7 @@
           <ul>
             <li><b>MCP server</b> 35 <code>phone_*</code> tools for Claude Code, Codex and any MCP client</li>
             <li><b>Snapshot</b> the screen as refs like <code>@e12 Button "×"</code></li>
+            <li><b>Screen maps</b> <code>phone_dump_ui</code> reads any installed app's view tree, no source code needed</li>
             <li><b>Tap, wait, assert</b> by text, ref or resource id, with OCR fallback</li>
             <li><b>Flows</b> up to 60 steps, stopping at the first failure with evidence</li>
             <li><b>ADB → CDP bridge</b> inspect live WebViews and PWAs with <code>phone_cdp_*</code> diagnostics</li>
@@ -257,6 +275,7 @@ npm run dev</code></pre></li>
     <p><strong>PhoneExplorer</strong> · MIT licensed · Built with Electron, React, scrcpy and adb.</p>
     <p><a href="https://github.com/DansiDanutz/PhoneExplorer">Source on GitHub</a></p>
   </footer>
+  <script src="/stars.js" defer></script>
   <script src="/main.js" defer></script>
 </body>
 </html>

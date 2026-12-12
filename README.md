@@ -35,15 +35,17 @@ scrcpy, `libimobiledevice` and `idb`.
 
 ## The film
 
-[![The 115-second PhoneExplorer film: one real Google Translate session on a Galaxy S24+](docs/media/film-poster.jpg)](https://phoneexplorerapp.vercel.app/#film)
+[![The PhoneExplorer film: take an app apart, build your own, ship it](docs/media/film-poster.jpg)](https://phoneexplorerapp.vercel.app/#film)
 
-**[Watch the film (115 s, sound on)](https://phoneexplorerapp.vercel.app/#film)** or [download the MP4](https://github.com/DansiDanutz/PhoneExplorer/raw/main/docs/media/film.mp4).
-It follows one real session with Google Translate on a Galaxy S24+: a screenshot, a
-recording that becomes screenshots, a Library and an Artefact, the MCP calls an agent made,
-a failing test whose evidence shows the app writes ţ (U+0163) where the test expected
-ț (U+021B), and a map of the app's screens and view tree. Every ref, number and error on
-screen comes from that session, and the Mac footage is the app itself. The film
-is a [HyperFrames](https://hyperframes.heygen.com) project in [`site/film`](site/film).
+**[Watch the film (3 min 13 s, sound on)](https://phoneexplorerapp.vercel.app/#film)** or [download the MP4](https://phoneexplorerapp.vercel.app/assets/film.mp4).
+It follows one real night on a Galaxy S24+: map GrokBot's screens without its source code,
+build Pocketpals from what we learned, catch a failing test, fix it and score the app 10/10
+with `phone_audit_run`. Then every feature gets its own chapter: the live mirror and desktop
+mode, screenshots, recording into a Library and an Artefact, the MCP tools, screen maps,
+audits, and installing apps or trying the demo lab with no phone at all. Every number on
+screen comes from that session, and the Mac footage is PhoneExplorer 0.3.0 itself. Private
+chats, the device serial and the status bar are blurred or masked. The film is made with
+[HyperFrames](https://hyperframes.heygen.com).
 
 ## Highlights
 
