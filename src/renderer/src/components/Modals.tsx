@@ -1,6 +1,13 @@
 import { useEffect, useState, type FormEvent, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { AppState, CatalogApp, PhonePlatform, QrPayload } from '@shared/types';
+import type {
+  AirPlayStatus,
+  AppState,
+  BleHidStatus,
+  CatalogApp,
+  PhonePlatform,
+  QrPayload,
+} from '@shared/types';
 import type { PhoneActions } from '../hooks/usePhone';
 import { storeName } from '../lib/format';
 import { Icon } from '../lib/icons';
@@ -56,8 +63,19 @@ export function ConnectSheet({ state, actions, onClose }: ConnectProps): ReactEl
   const [opening, setOpening] = useState(false);
   const [webError, setWebError] = useState('');
   const [address, setAddress] = useState('');
+  const [bleHid, setBleHid] = useState<BleHidStatus | null>(null);
+  const [airplay, setAirplay] = useState<AirPlayStatus | null>(null);
+  const [espHost, setEspHost] = useState('');
+  const [espName, setEspName] = useState('');
+  const [wirelessBusy, setWirelessBusy] = useState(false);
+  const [wirelessError, setWirelessError] = useState('');
   const adb = state.tools.find((tool) => tool.id === 'adb');
   const ios = state.tools.find((tool) => tool.id === 'ios');
+
+  useEffect(() => {
+    void window.phone.bleHidStatus?.().then(setBleHid).catch(() => undefined);
+    void window.phone.airplayStatus?.().then(setAirplay).catch(() => undefined);
+  }, []);
 
   const copy = (text: string): void => {
     void navigator.clipboard.writeText(text).then(
@@ -231,6 +249,107 @@ export function ConnectSheet({ state, actions, onClose }: ConnectProps): ReactEl
             Apple locks down the App Store: PhoneExplorer can show the QR code if a deep link is not
             available. Sideloading an IPA still needs a signed build.
           </p>
+          <div className="wifi-form" style={{ marginTop: 10 }}>
+            <label htmlFor="esp32-ios-host">Wireless iPhone (ESP32-S3 · BLE HID · AirPlay)</label>
+            <form
+              className="wifi-row"
+              onSubmit={async (event) => {
+                event.preventDefault();
+                if (!espHost.trim()) return;
+                setWirelessBusy(true);
+                setWirelessError('');
+                try {
+                  await window.phone.addEsp32Device({
+                    host: espHost.trim(),
+                    name: espName.trim() || espHost.trim(),
+                    videoPort: 7201,
+                    controlPort: 7202,
+                    pointerMode: 'abs',
+                  });
+                  setEspHost('');
+                  setEspName('');
+                } catch (err) {
+                  setWirelessError(err instanceof Error ? err.message : String(err));
+                } finally {
+                  setWirelessBusy(false);
+                }
+              }}
+            >
+              <input
+                id="esp32-ios-host"
+                type="text"
+                placeholder="ESP32 host (e.g. 192.168.1.42)"
+                value={espHost}
+                onChange={(e) => setEspHost(e.target.value)}
+              />
+              <input
+                id="esp32-ios-name"
+                type="text"
+                placeholder="Name (optional)"
+                value={espName}
+                onChange={(e) => setEspName(e.target.value)}
+              />
+              <button type="submit" className="btn btn-ghost btn-sm" disabled={wirelessBusy || !espHost.trim()}>
+                Add ESP32
+              </button>
+            </form>
+            {(state.settings.esp32Devices ?? []).map((dev) => (
+              <div key={dev.id} className="tool-line ok" style={{ justifyContent: 'space-between' }}>
+                <span className="tool-line-label">
+                  {dev.name} · {dev.host}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => void window.phone.removeEsp32Device(dev.id)}
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+            <div className="row gap-8" style={{ marginTop: 6, alignItems: 'center', justifyContent: 'space-between' }}>
+              <span className="field-hint">
+                BLE HID:{' '}
+                {bleHid?.supported && bleHid?.helperFound
+                  ? `${bleHid.running ? `active (${bleHid.radioState}, ${bleHid.subscribers} sub)` : 'ready'}`
+                  : 'helper not built'}
+              </span>
+              {bleHid?.supported && bleHid?.helperFound ? (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  disabled={wirelessBusy}
+                  onClick={async () => {
+                    setWirelessBusy(true);
+                    setWirelessError('');
+                    try {
+                      if (bleHid.running) {
+                        await window.phone.bleHidStop();
+                      } else {
+                        await window.phone.bleHidStart();
+                      }
+                      setBleHid(await window.phone.bleHidStatus());
+                    } catch (err) {
+                      setWirelessError(err instanceof Error ? err.message : String(err));
+                    } finally {
+                      setWirelessBusy(false);
+                    }
+                  }}
+                >
+                  {bleHid.running ? 'Stop BLE HID' : 'Start BLE HID'}
+                </button>
+              ) : null}
+            </div>
+            <div className={`tool-line ${airplay?.available ? 'ok' : 'warn'}`} style={{ marginTop: 6 }}>
+              <span className={`status-dot ${airplay?.available ? 'ok' : 'warn'}`} />
+              <span className="tool-line-label">
+                {airplay?.available
+                  ? `AirPlay ready · ${airplay.receiverName}`
+                  : 'Install optional uxplay / rpiplay for AirPlay screen mirror'}
+              </span>
+            </div>
+            {wirelessError ? <span role="alert">{wirelessError}</span> : null}
+          </div>
         </section>
       </div>
 

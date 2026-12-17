@@ -168,6 +168,10 @@ async function startAgentDesktop() {
   return null;
 }
 
+const DEVICE_ID_PROP = {
+  deviceId: { type: 'string', description: 'Optional target device id or serial (from phone_status).' },
+};
+
 const localTools = [
   {
     name: 'phone_status',
@@ -194,10 +198,11 @@ const localTools = [
   },
   {
     name: 'phone_screenshot',
-    description: 'Capture the active phone screen, save it to the dated Library folder, and return the image.',
+    description: 'Capture the target phone screen, save it to the dated Library folder, and return the image.',
     inputSchema: {
       type: 'object',
       properties: {
+        ...DEVICE_ID_PROP,
         label: { type: 'string', description: 'Short label for the Library item.' },
         caption: { type: 'string', description: 'One-line description for the Library item.' },
       },
@@ -207,10 +212,11 @@ const localTools = [
   },
   {
     name: 'phone_tap',
-    description: 'Tap inside the active phone. x and y are normalized 0..1.',
+    description: 'Tap inside the target phone. x and y are normalized 0..1.',
     inputSchema: {
       type: 'object',
       properties: {
+        ...DEVICE_ID_PROP,
         x: { type: 'number', minimum: 0, maximum: 1 },
         y: { type: 'number', minimum: 0, maximum: 1 },
       },
@@ -221,10 +227,11 @@ const localTools = [
   },
   {
     name: 'phone_swipe',
-    description: 'Swipe inside the active phone. Coordinates are normalized 0..1.',
+    description: 'Swipe inside the target phone. Coordinates are normalized 0..1.',
     inputSchema: {
       type: 'object',
       properties: {
+        ...DEVICE_ID_PROP,
         x1: { type: 'number', minimum: 0, maximum: 1 },
         y1: { type: 'number', minimum: 0, maximum: 1 },
         x2: { type: 'number', minimum: 0, maximum: 1 },
@@ -242,6 +249,7 @@ const localTools = [
     inputSchema: {
       type: 'object',
       properties: {
+        ...DEVICE_ID_PROP,
         key: {
           type: 'string',
           enum: ['home', 'back', 'recents', 'power', 'wake', 'volume_up', 'volume_down'],
@@ -254,10 +262,13 @@ const localTools = [
   },
   {
     name: 'phone_launch_app',
-    description: 'Launch an installed Android package on the active phone.',
+    description: 'Launch an installed Android package or iOS bundle id on the target phone.',
     inputSchema: {
       type: 'object',
-      properties: { package: { type: 'string', description: 'Android package name.' } },
+      properties: {
+        ...DEVICE_ID_PROP,
+        package: { type: 'string', description: 'Android package name or iOS bundle identifier.' },
+      },
       required: ['package'],
       additionalProperties: false,
     },
@@ -265,8 +276,8 @@ const localTools = [
   },
   {
     name: 'phone_dump_ui',
-    description: 'Return the active Android UI hierarchy for native controls. Unity apps may expose only one surface.',
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    description: 'Return the Android UI hierarchy for native controls on the target device. Unity apps may expose only one surface.',
+    inputSchema: { type: 'object', properties: { ...DEVICE_ID_PROP }, additionalProperties: false },
     annotations: { readOnlyHint: true },
   },
   {
@@ -310,12 +321,49 @@ const localTools = [
   {
     name: 'phone_record_start',
     description: 'Start a phone recording with the same video + periodic screenshot pipeline as the app.',
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    inputSchema: { type: 'object', properties: { ...DEVICE_ID_PROP }, additionalProperties: false },
   },
   {
     name: 'phone_record_stop',
     description: 'Stop the active phone recording, pull the video, extract frames and return Library screenshots metadata.',
+    inputSchema: { type: 'object', properties: { ...DEVICE_ID_PROP }, additionalProperties: false },
+  },
+  {
+    name: 'phone_remote_status',
+    description: 'Inspect Tailscale Remote MCP Serve status, DNS URL, and active token expiry.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'phone_remote_enable',
+    description: 'Expose the loopback PhoneExplorer bridge over private Tailscale Serve HTTPS with a short-lived bearer token.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        httpsPort: { type: 'integer', minimum: 443, maximum: 65535 },
+        ttlHours: { type: 'number', minimum: 1, maximum: 168 },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false },
+  },
+  {
+    name: 'phone_remote_disable',
+    description: 'Disable Tailscale Serve HTTPS proxying and revoke active remote bearer tokens.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: false },
+  },
+  {
+    name: 'phone_remote_rotate_token',
+    description: 'Rotate the Tailscale Remote MCP bearer token while keeping the tunnel active.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ttlHours: { type: 'number', minimum: 1, maximum: 168 },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false },
   },
 ];
 
@@ -346,6 +394,7 @@ async function callTool(name, args) {
       const payload = await bridgeRequest('POST', '/v1/screenshot', {
         label: args.label || 'MCP screenshot',
         caption: args.caption || 'Captured through MCP.',
+        ...(args.deviceId ? { deviceId: args.deviceId } : {}),
       });
       return imageResult(payload.screenshot.image, `Saved ${payload.screenshot.id}`);
     }
@@ -358,7 +407,7 @@ async function callTool(name, args) {
     case 'phone_launch_app':
       return textResult(await bridgeRequest('POST', '/v1/open-app', args));
     case 'phone_dump_ui':
-      return textResult(await bridgeRequest('POST', '/v1/ui', {}));
+      return textResult(await bridgeRequest('POST', '/v1/ui', args));
     case 'phone_list_screenshots': {
       const payload = await bridgeRequest('GET', '/v1/screenshots');
       return textResult({
@@ -380,9 +429,17 @@ async function callTool(name, args) {
     case 'phone_get_artefact':
       return textResult(await bridgeRequest('GET', '/v1/artefact'));
     case 'phone_record_start':
-      return textResult(await bridgeRequest('POST', '/v1/record/start', {}));
+      return textResult(await bridgeRequest('POST', '/v1/record/start', args));
     case 'phone_record_stop':
-      return textResult(await bridgeRequest('POST', '/v1/record/stop', {}));
+      return textResult(await bridgeRequest('POST', '/v1/record/stop', args));
+    case 'phone_remote_status':
+      return textResult(await bridgeRequest('GET', '/v1/remote/status'));
+    case 'phone_remote_enable':
+      return textResult(await bridgeRequest('POST', '/v1/remote/enable', args));
+    case 'phone_remote_disable':
+      return textResult(await bridgeRequest('POST', '/v1/remote/disable', {}));
+    case 'phone_remote_rotate_token':
+      return textResult(await bridgeRequest('POST', '/v1/remote/rotate', args));
     default:
       throw new Error(`Unknown tool: ${name}`);
   }
@@ -394,7 +451,7 @@ async function handle(message) {
     return {
       protocolVersion: typeof params?.protocolVersion === 'string' ? params.protocolVersion : '2024-11-05',
       capabilities: { tools: {} },
-      serverInfo: { name: 'phoneexplorer', version: '0.1.0' },
+      serverInfo: { name: 'phoneexplorer', version: '0.4.0' },
     };
   }
   if (method === 'server/discover') return undefined;
@@ -405,7 +462,7 @@ async function handle(message) {
       tools,
       ttlMs: 0,
       cacheScope: 'private',
-      _meta: { 'io.modelcontextprotocol/serverInfo': { name: 'phoneexplorer', version: '0.1.0' } },
+      _meta: { 'io.modelcontextprotocol/serverInfo': { name: 'phoneexplorer', version: '0.4.0' } },
     };
   }
   if (method === 'tools/call') {

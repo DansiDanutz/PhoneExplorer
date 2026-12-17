@@ -1,8 +1,10 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type {
   ArtefactInput,
+  Esp32DeviceConfig,
   KeyAction,
   LayaCandidate,
+  MirrorCaptureResponse,
   NewPhoneModel,
   PhoneAPI,
   PhonePlatform,
@@ -27,6 +29,27 @@ const api: PhoneAPI = {
     ipcRenderer.on('phone:mirror', wrapped);
     return () => ipcRenderer.removeListener('phone:mirror', wrapped);
   },
+  onMirrorCaptureRequest: (listener) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, requestId: string): void => {
+      listener(requestId);
+    };
+    ipcRenderer.on('phone:mirror:capture-req', wrapped);
+    return () => ipcRenderer.removeListener('phone:mirror:capture-req', wrapped);
+  },
+  sendMirrorCaptureResponse: (payload: MirrorCaptureResponse) =>
+    ipcRenderer.send('phone:mirror:capture-res', payload),
+  addEsp32Device: (config: Omit<Esp32DeviceConfig, 'id'> & { id?: string }) =>
+    invoke('phone:esp32:add', config),
+  removeEsp32Device: (id: string) => invoke('phone:esp32:remove', id),
+  bleHidStatus: () => invoke('phone:blehid:status'),
+  bleHidStart: (deviceName?: string) => invoke('phone:blehid:start', deviceName),
+  bleHidStop: () => invoke('phone:blehid:stop'),
+  airplayStatus: () => invoke('phone:airplay:status'),
+  remoteStatus: () => invoke('phone:remote:status'),
+  remoteEnable: (options?: { httpsPort?: number; ttlHours?: number }) =>
+    invoke('phone:remote:enable', options),
+  remoteDisable: () => invoke('phone:remote:disable'),
+  remoteRotateToken: () => invoke('phone:remote:rotate'),
   webModels: () => invoke('phone:web-models'),
   openWebPreview: (url, model) => invoke('phone:web-preview', url, model),
   getState: () => invoke('phone:state'),

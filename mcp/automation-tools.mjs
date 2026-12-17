@@ -24,6 +24,9 @@ const selectorSchema = {
 const direction = { type: 'string', enum: ['up', 'down', 'left', 'right'] };
 const ACTION = { readOnlyHint: false, destructiveHint: true };
 const READ = { readOnlyHint: true };
+const DEVICE_ID = {
+  deviceId: { type: 'string', description: 'Optional target device id or serial (from phone_status).' },
+};
 
 const FLOW_DESCRIPTION = `Run a Maestro-style flow on the active phone in one call. Each step has exactly one command:
 launchApp: "com.pkg" | openUrl: "https://… or app://…" | tapOn: selector | longPressOn: selector |
@@ -43,6 +46,7 @@ export const automationTools = [
     inputSchema: {
       type: 'object',
       properties: {
+        ...DEVICE_ID,
         includeAll: { type: 'boolean', description: 'Include layout containers too.' },
         ocr: { type: 'boolean', description: 'Also OCR the screen (slower).' },
       },
@@ -56,7 +60,7 @@ export const automationTools = [
       'Look at the live phone screen as a downscaled JPEG without saving it to the Library. Use for agent loops; use phone_screenshot to keep evidence.',
     inputSchema: {
       type: 'object',
-      properties: { maxWidth: { type: 'integer', minimum: 240, maximum: 1080, description: 'Default 540.' } },
+      properties: { ...DEVICE_ID, maxWidth: { type: 'integer', minimum: 240, maximum: 1080, description: 'Default 540.' } },
       additionalProperties: false,
     },
     annotations: READ,
@@ -66,7 +70,13 @@ export const automationTools = [
     description: 'Tap an element by visible text, resource id or snapshot ref. Falls back to OCR when the UI tree hides the text.',
     inputSchema: {
       type: 'object',
-      properties: { selector: selectorSchema },
+      properties: {
+        ...DEVICE_ID,
+        selector: selectorSchema,
+        safetyMode: { type: 'string', enum: ['ask', 'auto', 'always'] },
+        allowDestructive: { type: 'boolean' },
+        confirmMoney: { type: 'boolean' },
+      },
       required: ['selector'],
       additionalProperties: false,
     },
@@ -78,9 +88,13 @@ export const automationTools = [
     inputSchema: {
       type: 'object',
       properties: {
+        ...DEVICE_ID,
         selector: selectorSchema,
         x: { type: 'number', minimum: 0, maximum: 1 },
         y: { type: 'number', minimum: 0, maximum: 1 },
+        safetyMode: { type: 'string', enum: ['ask', 'auto', 'always'] },
+        allowDestructive: { type: 'boolean' },
+        confirmMoney: { type: 'boolean' },
       },
       anyOf: [{ required: ['selector'] }, { required: ['x', 'y'] }],
       additionalProperties: false,
@@ -93,7 +107,7 @@ export const automationTools = [
       'Type text into the focused field. Pass selector to tap the field first. Android adb input is ASCII only.',
     inputSchema: {
       type: 'object',
-      properties: { text: { type: 'string', minLength: 1, maxLength: 500 }, selector: selectorSchema },
+      properties: { ...DEVICE_ID, text: { type: 'string', minLength: 1, maxLength: 500 }, selector: selectorSchema },
       required: ['text'],
       additionalProperties: false,
     },
@@ -105,6 +119,7 @@ export const automationTools = [
     inputSchema: {
       type: 'object',
       properties: {
+        ...DEVICE_ID,
         selector: selectorSchema,
         gone: { type: 'boolean' },
         timeoutMs: { type: 'integer', minimum: 100, maximum: 60000, description: 'Default 8000.' },
@@ -119,7 +134,7 @@ export const automationTools = [
     description: 'Check once whether an element is visible (visible: true, default) or absent (visible: false).',
     inputSchema: {
       type: 'object',
-      properties: { selector: selectorSchema, visible: { type: 'boolean' } },
+      properties: { ...DEVICE_ID, selector: selectorSchema, visible: { type: 'boolean' } },
       required: ['selector'],
       additionalProperties: false,
     },
@@ -131,6 +146,7 @@ export const automationTools = [
     inputSchema: {
       type: 'object',
       properties: {
+        ...DEVICE_ID,
         selector: selectorSchema,
         direction,
         maxSwipes: { type: 'integer', minimum: 1, maximum: 30, description: 'Default 8.' },
@@ -145,7 +161,7 @@ export const automationTools = [
     description: 'Open a web URL or app deep link (myapp://…) on the active phone. file:, content:, intent: and javascript: are blocked.',
     inputSchema: {
       type: 'object',
-      properties: { url: { type: 'string', minLength: 3, maxLength: 2000 } },
+      properties: { ...DEVICE_ID, url: { type: 'string', minLength: 3, maxLength: 2000 } },
       required: ['url'],
       additionalProperties: false,
     },
@@ -157,7 +173,11 @@ export const automationTools = [
     inputSchema: {
       type: 'object',
       properties: {
+        ...DEVICE_ID,
         steps: { type: 'array', minItems: 1, maxItems: 60, items: { type: 'object' } },
+        safetyMode: { type: 'string', enum: ['ask', 'auto', 'always'] },
+        allowDestructive: { type: 'boolean' },
+        confirmMoney: { type: 'boolean' },
       },
       required: ['steps'],
       additionalProperties: false,

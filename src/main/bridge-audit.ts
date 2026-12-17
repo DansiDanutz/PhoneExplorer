@@ -1,4 +1,10 @@
-import type { ArtemisExplorerMode, ArtemisProfile, ArtemisVerificationLevel } from '../shared/types';
+import type {
+  ArtemisExplorerMode,
+  ArtemisProfile,
+  ArtemisVerificationLevel,
+  SafetyMode,
+  VisionProvider,
+} from '../shared/types';
 import type { AuditSpec } from './services/audit-runner';
 import type { DeviceManager } from './services/manager';
 
@@ -14,6 +20,7 @@ export const AUDIT_POST_PATHS = new Set([
   '/v1/cdp/targets',
   '/v1/cdp/inspect',
   '/v1/audit/run',
+  '/v1/audit/parity',
   '/v1/vision/ground',
   '/v1/artemis/daemon/start',
   '/v1/artemis/daemon/stop',
@@ -77,10 +84,13 @@ export function createAuditRoutes(manager: DeviceManager) {
     },
 
     async handlePost(path: string, input: Record<string, unknown>): Promise<Record<string, unknown>> {
+      const targetDevice = optionalText(input.deviceId, 200);
       if (path === '/v1/cdp/targets') {
+        await manager.resolveTargetDevice(targetDevice);
         return { ...(await manager.cdpTargets({ socket: optionalText(input.socket, 200) })) };
       }
       if (path === '/v1/cdp/inspect') {
+        await manager.resolveTargetDevice(targetDevice);
         return {
           ...(await manager.cdpInspect({
             urlFilter: optionalText(input.urlFilter, 300),
@@ -102,6 +112,7 @@ export function createAuditRoutes(manager: DeviceManager) {
         if (typeof typedSpec.name !== 'string' || !Array.isArray(typedSpec.steps)) {
           throw new Error('spec must include name and steps array.');
         }
+        await manager.resolveTargetDevice(targetDevice);
         const rawLoop =
           input.loop && typeof input.loop === 'object' && !Array.isArray(input.loop)
             ? (input.loop as Record<string, unknown>)
@@ -126,12 +137,52 @@ export function createAuditRoutes(manager: DeviceManager) {
           handoff: res.published?.handoff ?? null,
         };
       }
+      if (path === '/v1/audit/parity') {
+        const spec = input.spec;
+        if (!spec || typeof spec !== 'object' || Array.isArray(spec)) {
+          throw new Error('spec must be an AuditSpec object.');
+        }
+        const typedSpec = spec as AuditSpec;
+        if (typeof typedSpec.name !== 'string' || !Array.isArray(typedSpec.steps)) {
+          throw new Error('spec must include name and steps array.');
+        }
+        const iosSpec =
+          input.iosSpec && typeof input.iosSpec === 'object' && !Array.isArray(input.iosSpec)
+            ? (input.iosSpec as AuditSpec)
+            : undefined;
+        return (await manager.runParityAudit({
+          spec: typedSpec,
+          iosSpec,
+          androidDeviceId: optionalText(input.androidDeviceId, 200),
+          iosDeviceId: optionalText(input.iosDeviceId, 200),
+          skipBackend: optionalBoolean(input.skipBackend, 'skipBackend', false),
+          saveToLibrary: optionalBoolean(input.saveToLibrary, 'saveToLibrary', true),
+        })) as unknown as Record<string, unknown>;
+      }
       if (path === '/v1/vision/ground') {
+        await manager.resolveTargetDevice(targetDevice);
+        const rawMode = optionalText(input.safetyMode, 20);
+        const safetyMode =
+          rawMode === 'ask' || rawMode === 'auto' || rawMode === 'always'
+            ? (rawMode as SafetyMode)
+            : undefined;
+        const rawProvider = optionalText(input.provider, 40);
+        const provider =
+          rawProvider === 'ollama' ||
+          rawProvider === 'openai-compatible' ||
+          rawProvider === 'manina-locate'
+            ? (rawProvider as VisionProvider)
+            : undefined;
         return (await manager.visionGround({
           goal: text(input.goal, 'goal', 300),
           execute: optionalBoolean(input.execute, 'execute', false),
           minConfidence: optionalNumber(input.minConfidence, 'minConfidence', 0, 1),
           allowDestructive: optionalBoolean(input.allowDestructive, 'allowDestructive', false),
+          confirmMoney: optionalBoolean(input.confirmMoney, 'confirmMoney', false),
+          safetyMode,
+          provider,
+          apiUrl: optionalText(input.apiUrl, 500),
+          apiKey: optionalText(input.apiKey, 500),
           model: optionalText(input.model, 120),
           includeImage: optionalBoolean(input.includeImage, 'includeImage', true),
         })) as unknown as Record<string, unknown>;
@@ -158,6 +209,7 @@ export function createAuditRoutes(manager: DeviceManager) {
         if (rawExplorer && !['flash', 'pro', 'ultra'].includes(rawExplorer)) {
           throw new Error('explorerMode must be flash, pro, or ultra.');
         }
+        await manager.resolveTargetDevice(targetDevice);
         return (await manager.artemisRun({
           goal: text(input.goal, 'goal', 500),
           profile: rawProfile as ArtemisProfile,

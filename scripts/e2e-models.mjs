@@ -13,6 +13,7 @@ await mkdir(dataDir, { recursive: true });
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
 env.PHONEEXPLORER_E2E = '1';
+env.PHONEEXPLORER_DEMO_ONLY = '1';
 env.PHONEEXPLORER_DATA_DIR = dataDir;
 
 const app = await electron.launch({ args: ['.', '--no-sandbox', '--disable-gpu'], env, timeout: 60_000 });

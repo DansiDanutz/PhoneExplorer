@@ -11,6 +11,7 @@ import {
 } from 'electron';
 import type {
   ArtefactInput,
+  Esp32DeviceConfig,
   KeyAction,
   LayaCandidate,
   NewPhoneModel,
@@ -217,6 +218,7 @@ function wireManager(): DeviceManager {
     version: app.getVersion(),
     getWindow: () => mainWindow,
     broadcast,
+    demoOnly: process.env.PHONEEXPLORER_DEMO_ONLY === '1' || forceDemo,
   });
   manager = instance;
   return instance;
@@ -301,6 +303,20 @@ function registerIpc(instance: DeviceManager): void {
     instance.updateSetting(key, value),
   );
   handle('phone:activity:clear', () => instance.clearActivity());
+  handle('phone:esp32:add', (config: Omit<Esp32DeviceConfig, 'id'> & { id?: string }) =>
+    instance.addEsp32Device(config),
+  );
+  handle('phone:esp32:remove', (id: string) => instance.removeEsp32Device(id));
+  handle('phone:blehid:status', () => instance.bleHidStatus());
+  handle('phone:blehid:start', (deviceName?: string) => instance.bleHidStart(deviceName));
+  handle('phone:blehid:stop', () => instance.bleHidStop());
+  handle('phone:airplay:status', () => instance.airplayStatus());
+  handle('phone:remote:status', () => instance.remoteStatus());
+  handle('phone:remote:enable', (options?: { httpsPort?: number; ttlHours?: number }) =>
+    instance.remoteEnable(options),
+  );
+  handle('phone:remote:disable', () => instance.remoteDisable());
+  handle('phone:remote:rotate', () => instance.remoteRotateToken());
 }
 
 async function captureScreenshot(path: string, delayMs: number): Promise<void> {
@@ -326,6 +342,7 @@ app.whenReady().then(async () => {
   const instance = wireManager();
   try {
     mcpBridge = await startMcpBridge({ manager: instance });
+    instance.setBridgePort(mcpBridge.port);
   } catch (error) {
     console.error('[mcp-bridge] could not start', error);
   }

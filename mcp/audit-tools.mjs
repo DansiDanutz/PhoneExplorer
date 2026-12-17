@@ -1,6 +1,9 @@
 const READ = { readOnlyHint: true };
 const ACTION = { readOnlyHint: false, destructiveHint: true };
 const SAFE_ACTION = { readOnlyHint: false, destructiveHint: false };
+const DEVICE_ID = {
+  deviceId: { type: 'string', description: 'Optional target device id or serial (from phone_status).' },
+};
 
 export const auditTools = [
   {
@@ -10,6 +13,7 @@ export const auditTools = [
     inputSchema: {
       type: 'object',
       properties: {
+        ...DEVICE_ID,
         socket: { type: 'string', description: 'Optional DevTools socket name override (e.g. chrome_devtools_remote).' },
       },
       additionalProperties: false,
@@ -23,6 +27,7 @@ export const auditTools = [
     inputSchema: {
       type: 'object',
       properties: {
+        ...DEVICE_ID,
         urlFilter: { type: 'string', description: 'Substring or regex to pick the target tab.' },
         socket: { type: 'string' },
         targetId: { type: 'string' },
@@ -45,6 +50,7 @@ export const auditTools = [
     inputSchema: {
       type: 'object',
       properties: {
+        ...DEVICE_ID,
         spec: {
           type: 'object',
           description: 'AuditSpec JSON object with name, appPackage, steps, and optional cdpUrlFilter/backendCommand.',
@@ -67,6 +73,25 @@ export const auditTools = [
           },
           additionalProperties: false,
         },
+      },
+      required: ['spec'],
+      additionalProperties: false,
+    },
+    annotations: SAFE_ACTION,
+  },
+  {
+    name: 'phone_audit_parity',
+    description:
+      'Execute an AuditSpec sequentially on both an online Android phone and an online iPhone, returning step-by-step divergences, overflow deltas, and parityScore (0..10).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        spec: { type: 'object', description: 'AuditSpec JSON object for Android (and default for iOS).' },
+        iosSpec: { type: 'object', description: 'Optional iOS-specific AuditSpec override (e.g. bundleId).' },
+        androidDeviceId: { type: 'string', description: 'Optional explicit Android device id or serial.' },
+        iosDeviceId: { type: 'string', description: 'Optional explicit iOS device id or serial.' },
+        skipBackend: { type: 'boolean' },
+        saveToLibrary: { type: 'boolean' },
       },
       required: ['spec'],
       additionalProperties: false,
@@ -101,15 +126,21 @@ export const auditTools = [
   {
     name: 'phone_ui_ground',
     description:
-      'Use local Ollama vision (qwen3-vl / qwen2.5vl) to locate a UI element directly from pixels on non-accessible or complex screens (games, Unity, Flutter, WebView). Dry-run by default; set execute:true to tap when safe and confident.',
+      'Use local Ollama vision (qwen3.5:4b / qwen3-vl) or opt-in BYOK OpenAI-compatible / Manina Locate endpoints to locate a UI element directly from pixels. Dry-run by default; set execute:true to tap when safe and confident.',
     inputSchema: {
       type: 'object',
       properties: {
+        ...DEVICE_ID,
         goal: { type: 'string', description: 'Visible control or intent to locate, e.g. "tap Tournaments tab".' },
         execute: { type: 'boolean', description: 'Tap the grounded coordinate when safe. Defaults to false.' },
         minConfidence: { type: 'number', minimum: 0, maximum: 1 },
         allowDestructive: { type: 'boolean' },
-        model: { type: 'string', description: 'Optional Ollama vision model tag override.' },
+        confirmMoney: { type: 'boolean', description: 'Explicit confirmation for payment/order actions in ask/auto safety modes.' },
+        safetyMode: { type: 'string', enum: ['ask', 'auto', 'always'] },
+        provider: { type: 'string', enum: ['ollama', 'openai-compatible', 'manina-locate'] },
+        apiUrl: { type: 'string', description: 'Optional BYOK OpenAI-compatible or custom Locate endpoint URL.' },
+        apiKey: { type: 'string', description: 'Optional BYOK API key.' },
+        model: { type: 'string', description: 'Optional vision model tag override (e.g. qwen3.5:4b).' },
       },
       required: ['goal'],
       additionalProperties: false,
@@ -130,6 +161,7 @@ export const auditTools = [
     inputSchema: {
       type: 'object',
       properties: {
+        ...DEVICE_ID,
         goal: { type: 'string', description: 'Natural-language task or QA goal for ARTEMIS.' },
         profile: { type: 'string', enum: ['flash', 'pro'] },
         verificationLevel: { type: 'string', enum: ['off', 'final', 'checkpoints', 'strict'] },
@@ -175,6 +207,8 @@ export async function callAuditTool(name, args, { bridgeRequest, textResult }) {
       return textResult(await bridgeRequest('POST', '/v1/cdp/inspect', args, 90_000));
     case 'phone_audit_run':
       return textResult(await bridgeRequest('POST', '/v1/audit/run', args, 300_000));
+    case 'phone_audit_parity':
+      return textResult(await bridgeRequest('POST', '/v1/audit/parity', args, 300_000));
     case 'phone_audit_latest': {
       const qs = args?.spec ? `?spec=${encodeURIComponent(String(args.spec))}` : '';
       return textResult(await bridgeRequest('GET', `/v1/audit/latest${qs}`));

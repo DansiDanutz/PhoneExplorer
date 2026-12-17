@@ -9,7 +9,59 @@ export type DeviceConnection = 'usb' | 'wifi' | 'virtual';
 export type DeviceStatus = 'online' | 'unauthorized' | 'offline' | 'connecting' | 'error';
 
 /** How input is injected into the active phone. */
-export type ControlEngine = 'scrcpy' | 'adb' | 'idb' | 'demo';
+export type ControlEngine = 'scrcpy' | 'uhid' | 'adb' | 'idb' | 'esp32' | 'ble-hid' | 'demo';
+export type SafetyMode = 'ask' | 'auto' | 'always';
+export type VisionProvider = 'ollama' | 'openai-compatible' | 'manina-locate';
+
+export interface Esp32DeviceConfig {
+  id: string;
+  name: string;
+  host: string;
+  videoPort: number;
+  controlPort: number;
+  pointerMode: 'abs' | 'relative';
+  resolution?: { width: number; height: number };
+}
+
+export interface MirrorCaptureResponse {
+  requestId: string;
+  dataUrl: string | null;
+  width: number;
+  height: number;
+  error?: string;
+}
+
+export interface BleHidStatus {
+  supported: boolean;
+  helperFound: boolean;
+  helperPath: string | null;
+  running: boolean;
+  advertising: boolean;
+  radioState: string;
+  subscribers: number;
+  error?: string;
+}
+
+export interface AirPlayStatus {
+  available: boolean;
+  binaryPath: string | null;
+  running: boolean;
+  receiverName: string;
+  hint?: string;
+}
+
+export interface RemoteBridgeStatus {
+  tailscaleInstalled: boolean;
+  tailscaleConnected: boolean;
+  dnsName: string | null;
+  enabled: boolean;
+  httpsPort: number;
+  url: string | null;
+  mcpUrl: string | null;
+  token: string | null;
+  expiresAt: number | null;
+  error?: string;
+}
 
 export type Capability =
   | 'mirror'
@@ -187,6 +239,12 @@ export interface Settings {
   customModels: PhoneModel[];
   defaultAndroidModelId: string;
   defaultIosModelId: string;
+  androidInputMode: 'uhid' | 'inject';
+  safetyMode: SafetyMode;
+  visionProvider: VisionProvider;
+  visionApiUrl: string;
+  esp32Devices: Esp32DeviceConfig[];
+  airplayReceiverPath: string;
 }
 
 export interface AppState {
@@ -354,6 +412,18 @@ export interface PhoneAPI {
   mirrorStop(): Promise<void>;
   mirrorInput(input: MirrorInput): void;
   onMirror(listener: (event: MirrorEvent) => void): () => void;
+  onMirrorCaptureRequest(listener: (requestId: string) => void): () => void;
+  sendMirrorCaptureResponse(payload: MirrorCaptureResponse): void;
+  addEsp32Device(config: Omit<Esp32DeviceConfig, 'id'> & { id?: string }): Promise<AppState>;
+  removeEsp32Device(id: string): Promise<AppState>;
+  bleHidStatus(): Promise<BleHidStatus>;
+  bleHidStart(deviceName?: string): Promise<BleHidStatus>;
+  bleHidStop(): Promise<BleHidStatus>;
+  airplayStatus(): Promise<AirPlayStatus>;
+  remoteStatus(): Promise<RemoteBridgeStatus>;
+  remoteEnable(options?: { httpsPort?: number; ttlHours?: number }): Promise<RemoteBridgeStatus>;
+  remoteDisable(): Promise<RemoteBridgeStatus>;
+  remoteRotateToken(): Promise<RemoteBridgeStatus>;
   webModels(): Promise<string[]>;
   openWebPreview(url: string, model: string): Promise<void>;
   getState(): Promise<AppState>;
@@ -509,6 +579,7 @@ export interface ArtemisSessionSummary {
 export interface LocalVisionStatus {
   available: boolean;
   endpoint: string;
+  provider?: VisionProvider;
   model: string | null;
   installedModels: string[];
   keepAliveSeconds: number;
@@ -520,8 +591,14 @@ export interface VisionGroundRequest {
   execute?: boolean;
   minConfidence?: number;
   allowDestructive?: boolean;
+  confirmMoney?: boolean;
+  safetyMode?: SafetyMode;
+  provider?: VisionProvider;
+  apiUrl?: string;
+  apiKey?: string;
   model?: string;
   includeImage?: boolean;
+  deviceId?: string;
 }
 
 export interface VisionGroundResult {
@@ -534,6 +611,9 @@ export interface VisionGroundResult {
   confidence: number;
   destructive: boolean;
   blockedBySafety: boolean;
+  safetyMode?: SafetyMode;
+  safetyCategory?: string;
+  blockedReason?: string;
   executed: boolean;
   pixel: { x: number; y: number } | null;
   normalized: { x: number; y: number } | null;

@@ -64,7 +64,10 @@ export function Stage({
   const demoZoom = Boolean(device?.isDemo) && viewerZoom > 1.01;
 
   const [mirrorMode, setMirrorMode] = useState<MirrorMode | null>(null);
-  const canMirror = Boolean(device && device.platform === 'android' && !device.isDemo && device.status === 'online');
+  const canMirror = Boolean(
+    device && !device.isDemo && device.status === 'online' && (device.platform === 'android' || device.capabilities.mirror),
+  );
+  const canDesktop = Boolean(canMirror && device?.platform === 'android');
 
   useEffect(() => {
     setViewerZoom(1);
@@ -103,9 +106,15 @@ export function Stage({
       ? 'DEMO INPUT'
       : multiTouch
         ? 'MULTI-TOUCH'
-        : device.controlEngine === 'idb'
-          ? 'IDB TOUCH'
-          : 'ADB TOUCH';
+        : device.controlEngine === 'uhid'
+          ? 'UHID TOUCH'
+          : device.controlEngine === 'esp32'
+            ? 'ESP32 HID'
+            : device.controlEngine === 'ble-hid'
+              ? 'BLE HID'
+              : device.controlEngine === 'idb'
+                ? 'IDB TOUCH'
+                : 'ADB TOUCH';
   const gestureHint = !device?.capabilities.input
     ? 'VIEW ONLY'
     : multiTouch
@@ -216,16 +225,18 @@ export function Stage({
                 <Icon name="play" size={15} />
                 Live
               </button>
-              <button
-                type="button"
-                className={`btn btn-ghost ${mirrorMode === 'desktop' ? 'is-active' : ''}`}
-                onClick={() => (mirrorMode === 'desktop' ? closeMirror() : setMirrorMode('desktop'))}
-                aria-pressed={mirrorMode === 'desktop'}
-                title="Use the phone as a computer on a 1920×1080 virtual display"
-              >
-                <Icon name="monitor" size={15} />
-                Desktop
-              </button>
+              {canDesktop ? (
+                <button
+                  type="button"
+                  className={`btn btn-ghost ${mirrorMode === 'desktop' ? 'is-active' : ''}`}
+                  onClick={() => (mirrorMode === 'desktop' ? closeMirror() : setMirrorMode('desktop'))}
+                  aria-pressed={mirrorMode === 'desktop'}
+                  title="Use the phone as a computer on a 1920×1080 virtual display"
+                >
+                  <Icon name="monitor" size={15} />
+                  Desktop
+                </button>
+              ) : null}
             </div>
           ) : null}
           <button
