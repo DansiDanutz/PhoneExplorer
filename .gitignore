@@ -19,3 +19,4 @@ dist/
 
 build/icon.iconset/
 .build/
+.vercel/
