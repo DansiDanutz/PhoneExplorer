@@ -19,4 +19,5 @@ dist/
 
 build/icon.iconset/
 .build/
-.vercel/
+.vercel
+.env*
