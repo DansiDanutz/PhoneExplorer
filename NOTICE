@@ -1,0 +1,32 @@
+PhoneExplorer
+Copyright (c) 2026 DansiDanutz
+Licensed under the MIT License (see LICENSE).
+
+Clean-Room & Third-Party Attributions
+-------------------------------------
+
+1. onehumanbeing/esp32-iphone-agent (MIT License, Copyright (c) 2026 Henry Yuan)
+   https://github.com/onehumanbeing/esp32-iphone-agent
+   Clean-room TypeScript implementation of Wire Protocol v1 compatibility for
+   ESP32-S3 AirPlay H.264 streaming (TCP port 7201, codec 0x68323634) and
+   USB-C / BLE HID TCP control framing (TCP port 7202).
+
+2. Genymobile/scrcpy & @yume-chan/adb / @yume-chan/scrcpy (Apache-2.0 License)
+   https://github.com/Genymobile/scrcpy
+   https://github.com/yume-chan/scrcpy
+   Used for Android live video streaming, UHID virtual touchscreen/keyboard
+   creation, and WebCodecs decoding.
+
+3. libimobiledevice (LGPL-2.1, external CLI tools) & facebook/idb (MIT, external CLI)
+   Invoked solely as external user-installed command-line processes.
+
+License Hygiene Statement
+-------------------------
+PhoneExplorer v0.4.0 is strictly clean-room MIT software:
+- Zero code copied or derived from Manina-AI/manina (BUSL-1.1).
+- Zero GPL binaries linked or bundled (optional AirPlay receivers such as UxPlay
+  or RPiPlay are discovered and launched strictly as external user-installed
+  subprocesses).
+- Zero non-commercial vision model weights bundled; default local grounding
+  prioritizes Apache-2.0 Ollama vision models (e.g. qwen3.5:4b / qwen3-vl), with
+  optional BYOK OpenAI-compatible or user-supplied locate HTTP endpoints.

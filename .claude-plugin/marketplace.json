@@ -1,0 +1,20 @@
+{
+  "name": "phoneexplorer-marketplace",
+  "owner": {
+    "name": "DansiDanutz",
+    "url": "https://github.com/DansiDanutz"
+  },
+  "metadata": {
+    "description": "PhoneExplorer plugin marketplace for Android and iPhone live mirroring, MCP automation, and cross-platform QA audits.",
+    "version": "0.4.0"
+  },
+  "plugins": [
+    {
+      "name": "phoneexplorer",
+      "source": "./",
+      "version": "0.4.0",
+      "description": "Desktop bridge and MCP server for real Android & iPhone automation, UHID touch, macOS BLE HID, Local Vision v2, and Parity Audits.",
+      "category": "mobile-automation"
+    }
+  ]
+}

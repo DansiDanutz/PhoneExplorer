@@ -17,9 +17,9 @@
 <sub>30-second demo, recorded on a Galaxy S24+ over USB. <a href="docs/media/demo.mp4">Watch the full-quality MP4</a>.</sub>
 
 <!-- download:start -->
-<a href="https://github.com/DansiDanutz/PhoneExplorer/stargazers"><img src="docs/media/download-locked.svg" width="346" height="48" alt="Download for Mac: unlocks at 100 GitHub stars"></a>
+<a href="https://github.com/DansiDanutz/PhoneExplorer/releases/latest"><img src="docs/media/download-mac.svg" width="240" height="48" alt="Download for Mac"></a>
 
-<sub>The Mac download unlocks when the repo reaches <b>100 stars</b>. <a href="https://github.com/DansiDanutz/PhoneExplorer/stargazers">Star it</a> to get there sooner, or build it yourself from the <a href="#quick-start">Quick start</a>.</sub>
+<sub>Signed and notarized by Apple: open the DMG and drag PhoneExplorer to Applications, or install via Homebrew.</sub>
 <!-- download:end -->
 
 **Website:** [phoneexplorerapp.vercel.app](https://phoneexplorerapp.vercel.app) · **Showcase:** [PhoneExplorer on Claude](https://claude.ai/artifact/5T8SgL8AmZ9VeZnUoHcoFy)
@@ -53,10 +53,10 @@ chats, the device serial and the status bar are blurred or masked. The film is m
 | --- | --- |
 | **Live mirror**<br>scrcpy H.264 video decoded on the Mac's GPU with WebCodecs. Measured 58 fps on the phone screen, first frame in under a second. Click, drag, scroll and type straight into the phone. | ![Live mirror of an Android phone at 60 fps](docs/screenshots/live-mirror.png) |
 | **Desktop mode**<br>A second 1920×1080 display on the phone with a desktop launcher, windows, hover and right-click menus. Use the phone like a computer, full-window on your Mac. | ![Desktop mode showing a GitHub page on the phone's desktop](docs/screenshots/desktop-mode.png) |
-| **Agent automation**<br>Claude Code, Codex or any MCP client can read the screen as named elements, tap by text, wait, assert and run whole test flows, with screenshots as evidence. | ![PhoneExplorer with Google Play and the Discover panel](docs/screenshots/home.png) |
+| **Agent automation & Safety Guard** | Click targets with `@refs`, Ollama `qwen3.5:4b` vision grounding + BYOK, monetary & duplicate idempotency guard (`confirmMoney`), multi-phone `deviceId` routing, Cross-Platform Parity Audits (`phone_audit_parity`), and Tailscale Streamable HTTP `/mcp`. | ![PhoneExplorer with Google Play and the Discover panel](docs/screenshots/home.png) |
 | **App auditing, CDP & Local Vision**<br>Forward Android Chrome / WebAPK DevTools over ADB, run declarative flows with `--loop` until `10/10`, score console/network/WebSocket/overflow health, locate canvas controls with local Ollama vision, and save next-task handoff Artefacts straight to Library. | ![Artefacts tab with a document an agent created](docs/screenshots/artefacts-agent.webp) |
 
-Read more: [Live mirror and desktop mode](docs/MIRROR.md) · [Agent automation](docs/AUTOMATION.md) · [App auditing, CDP & Vision](docs/AUDIT.md) · [MCP setup](docs/MCP.md)
+Read more: [Live mirror and desktop mode](docs/MIRROR.md) · [iPhone Next Level (ESP32, BLE HID, AirPlay)](docs/IPHONE_NEXT_LEVEL.md) · [Agent automation](docs/AUTOMATION.md) · [App auditing, CDP & Vision](docs/AUDIT.md) · [MCP & Tailscale Remote](docs/MCP.md) · [Clean-Room Notice](NOTICE)
 
 > **The store stays on the phone.** PhoneExplorer deep-links the real listing and watches
 > the device's package list. It never asks for an Apple ID or Google password, never
@@ -106,15 +106,15 @@ is always a user action. No phone? A complete interactive demo phone runs locall
 
 | Capability | Android | iPhone |
 | --- | --- | --- |
-| Device discovery | `adb devices`, USB + Wi-Fi | `libimobiledevice` or `idb` |
-| Live mirror | scrcpy H.264 + WebCodecs, ~60 fps | `idb screenshot` or `idevicescreenshot` |
+| Device discovery | `adb devices`, USB + Wi-Fi | `libimobiledevice`, `idb`, or ESP32-S3 (`7202`) |
+| Live mirror | scrcpy H.264 + WebCodecs (~60 fps, zero-copy agent snapshot) | ESP32-S3 AirPlay H.264 (`7201`) or external `uxplay`/`rpiplay` + WebCodecs |
 | Desktop mode | 1920×1080 virtual display with the desktop launcher | — |
-| Mac keyboard and clipboard | type, paste, copy back (scrcpy session) | — |
-| Agent automation (MCP) | snapshot, tap by text, wait, assert, flows | — |
-| Touch control | tap, drag, wheel/arrow scroll, long-press, pinch, Back/Home keys | tap, drag, wheel/arrow scroll, Back/Home edge swipes |
-| Screenshots | camera button on the phone margin / ⌘S, Library tab | same |
-| App understanding | one-click walkthrough of every workspace tab and overlay, saved as a Pages-style Artefacts document | same |
-| Multi-touch | scrcpy control channel (auto, Android 5+) | single touch via idb |
+| Mac keyboard and clipboard | UHID keyboard, paste, copy back (scrcpy session) | ESP32-S3 HID or macOS CoreBluetooth BLE HID (`phoneexplorer-ble-hid`) |
+| Agent automation (MCP) | snapshot, OCR, Local Vision (`qwen3.5:4b`), safety guard, flows, parity audit | snapshot + OCR, Local Vision (`qwen3.5:4b`), safety guard, parity audit (`phone_audit_parity`) |
+| Touch control | UHID virtual touchscreen + scrcpy multi-touch, pinch, Back/Home | ESP32-S3 HID, macOS BLE HID + AssistiveTouch calibration, or USB `idb` |
+| Screenshots | Zero-copy WebCodecs frame or `adb`, Library tab | Zero-copy AirPlay frame or `idevicescreenshot`/`idb`, Library tab |
+| Remote access & plugins | Stdio MCP + Tailscale Serve HTTPS `POST /mcp`, `.claude-plugin/`, `SKILL.md` | Stdio MCP + Tailscale Serve HTTPS `POST /mcp`, `.claude-plugin/`, `SKILL.md` |
+| Multi-touch | UHID / scrcpy control channel (Android 5+) | hardware HID tap/drag + single touch via `idb` |
 | Store deep link | `market://details`, `market://search` | `itms-apps://` via `idb open-url` |
 | Install detection | watches `pm list packages` | watches `idb list-apps` |
 | Launch app | `monkey` / `am start` | `idb launch` or `devicectl` |
@@ -230,8 +230,13 @@ older devices, `adb tcpip 5555` on a USB connection works.
 
 ### iPhone
 
-The iPhone bridge is [libimobiledevice](https://libimobiledevice.org) plus
-[`idb`](https://github.com/facebook/idb) for touch, launch and store links:
+PhoneExplorer supports both **USB (`libimobiledevice` + `idb` / `devicectl`)** and **Wireless Next-Level control (ESP32-S3 + macOS BLE HID + optional external AirPlay)**:
+
+- **Wireless HID + 60 fps AirPlay ([docs/IPHONE_NEXT_LEVEL.md](docs/IPHONE_NEXT_LEVEL.md)):**
+  - Build the clean-room Swift CoreBluetooth helper once on macOS: `npm run build:macos-helper`, then enable **BLE HID** inside **Connect a phone**.
+  - Or enter an **ESP32-S3** host (`7201` H.264 + `7202` TCP HID, Wire Protocol v1 interop honoring [`onehumanbeing/esp32-iphone-agent`](https://github.com/onehumanbeing/esp32-iphone-agent) MIT) in **Connect a phone**.
+  - Optionally install `brew install uxplay` (external subprocess; zero GPL linked) for wireless AirPlay video without hardware.
+- **USB metadata, app install & launch:**
 
 ```bash
 brew install libimobiledevice
@@ -242,12 +247,9 @@ pipx install fb-idb
 
 Plug in the iPhone, unlock it, and tap **Trust This Computer**. Then press **Scan again**.
 
-- `libimobiledevice` is enough for discovery, screenshots and install detection.
-- `idb` adds touch input, launch, and `itms-apps://` deep links.
-- Xcode 15+ also provides `devicectl`, which PhoneExplorer uses for launch/install when
-  idb is absent.
-- If no bridge is available, the store panel falls back to a **QR code** you can scan with
-  the phone camera.
+- `libimobiledevice` handles USB discovery, screenshots and IPA install detection.
+- `idb` / Xcode `devicectl` adds app launching, `itms-apps://` deep links, and USB single touch.
+- If no bridge is available, the store panel falls back to a **QR code** you can scan with the phone camera.
 
 App Store installs cannot be automated: the App Store's download confirmation is a user
 action. PhoneExplorer opens the listing and detects the install when it lands.

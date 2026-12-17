@@ -1,0 +1,14 @@
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    properties:
+      bridgeFile:
+        type: string
+        description: Optional path override to PhoneExplorer mcp-bridge.json
+  commandFunction: |-
+    (config) => ({
+      command: "node",
+      args: ["mcp/server.mjs"],
+      env: config.bridgeFile ? { PHONEEXPLORER_BRIDGE_FILE: config.bridgeFile } : {}
+    })
