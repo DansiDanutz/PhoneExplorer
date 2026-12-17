@@ -1,0 +1,98 @@
+import { promises as fs } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  MacosBleHidService,
+  asciiToHidUsage,
+  buildConsumerHomeReport,
+  buildKeyboardHidReport,
+  buildMouseHidReport,
+} from '../macos-ble-hid';
+
+describe('macOS BLE HID report encoders', () => {
+  it('encodes mouse, keyboard, and consumer home HID reports accurately', () => {
+    const mouse = buildMouseHidReport(1, -200, 45, 2);
+    expect(Array.from(mouse)).toEqual([1, 256 - 127, 45, 2]);
+
+    const key = buildKeyboardHidReport(0x02, 0x04); // Shift + A
+    expect(Array.from(key)).toEqual([0x02, 0, 0x04, 0, 0, 0, 0, 0]);
+
+    expect(Array.from(buildConsumerHomeReport(true))).toEqual([0x01]);
+    expect(Array.from(buildConsumerHomeReport(false))).toEqual([0x00]);
+  });
+
+  it('maps printable ASCII letters, digits, shifted symbols, and whitespace to HID usages', () => {
+    expect(asciiToHidUsage('a')).toEqual({ usage: 0x04, shift: false });
+    expect(asciiToHidUsage('Z')).toEqual({ usage: 0x1d, shift: true });
+    expect(asciiToHidUsage('0')).toEqual({ usage: 0x27, shift: false });
+    expect(asciiToHidUsage('!')).toEqual({ usage: 0x1e, shift: true });
+    expect(asciiToHidUsage('\n')).toEqual({ usage: 0x28, shift: false });
+  });
+});
+
+describe('MacosBleHidService stdio lifecycle', () => {
+  const tempDirs: string[] = [];
+
+  afterEach(async () => {
+    await Promise.all(
+      tempDirs.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true }).catch(() => undefined)),
+    );
+  });
+
+  it('drives a mock stdio helper through init, accept, hid acks, home, typing, and stop', async () => {
+    const dir = await fs.mkdtemp(join(tmpdir(), 'pe-ble-mock-'));
+    tempDirs.push(dir);
+    const logPath = join(dir, 'ops.jsonl');
+    const mockScript = join(dir, 'mock-helper.mjs');
+
+    await fs.writeFile(
+      mockScript,
+      `
+import readline from 'node:readline';
+import { appendFileSync } from 'node:fs';
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', (line) => {
+  appendFileSync(${JSON.stringify(logPath)}, line + '\\n');
+  const msg = JSON.parse(line);
+  if (msg.op === 'init') {
+    console.log(JSON.stringify({ event: 'radio', state: 'poweredOn' }));
+  } else if (msg.op === 'accept') {
+    console.log(JSON.stringify({ event: 'advertising', active: Boolean(msg.on) }));
+    console.log(JSON.stringify({ event: 'ready', subscribers: 1 }));
+  } else if (msg.op === 'hid') {
+    console.log(JSON.stringify({ event: 'ack', ticket: msg.ticket, ok: true }));
+  } else if (msg.op === 'stop') {
+    console.log(JSON.stringify({ event: 'stopped' }));
+    process.exit(0);
+  }
+});
+`,
+      'utf8',
+    );
+
+    const svc = new MacosBleHidService({
+      helperPath: process.execPath,
+      helperArgs: [mockScript],
+    });
+
+    const st = await svc.start('PhoneExplorer Test');
+    expect(st.running).toBe(true);
+    expect(st.radioState).toBe('poweredOn');
+    expect(st.advertising).toBe(true);
+    expect(st.subscribers).toBe(1);
+
+    await svc.press('home');
+    await svc.typeText('Hi!');
+    await svc.stop();
+
+    const ops = (await fs.readFile(logPath, 'utf8'))
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as { op: string; report?: number });
+    expect(ops.some((entry) => entry.op === 'init')).toBe(true);
+    expect(ops.some((entry) => entry.op === 'hid' && entry.report === 3)).toBe(true);
+    expect(ops.some((entry) => entry.op === 'hid' && entry.report === 2)).toBe(true);
+    expect(ops.at(-1)?.op).toBe('stop');
+  });
+});

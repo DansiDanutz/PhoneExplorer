@@ -1,0 +1,388 @@
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import readline from 'node:readline';
+import { app } from 'electron';
+import type { BleHidStatus, KeyAction } from '../../shared/types';
+
+const MOD_LEFT_SHIFT = 0x02;
+
+const LOWER_DIGITS = '1234567890';
+const SHIFTED_DIGITS = '!@#$%^&*()';
+
+const SYMBOL_MAP: Record<string, { usage: number; shift: boolean }> = {
+  ' ': { usage: 0x2c, shift: false },
+  '\n': { usage: 0x28, shift: false },
+  '\r': { usage: 0x28, shift: false },
+  '\t': { usage: 0x2b, shift: false },
+  '-': { usage: 0x2d, shift: false },
+  '_': { usage: 0x2d, shift: true },
+  '=': { usage: 0x2e, shift: false },
+  '+': { usage: 0x2e, shift: true },
+  '[': { usage: 0x2f, shift: false },
+  '{': { usage: 0x2f, shift: true },
+  ']': { usage: 0x30, shift: false },
+  '}': { usage: 0x30, shift: true },
+  '\\': { usage: 0x31, shift: false },
+  '|': { usage: 0x31, shift: true },
+  ';': { usage: 0x33, shift: false },
+  ':': { usage: 0x33, shift: true },
+  "'": { usage: 0x34, shift: false },
+  '"': { usage: 0x34, shift: true },
+  '`': { usage: 0x35, shift: false },
+  '~': { usage: 0x35, shift: true },
+  ',': { usage: 0x36, shift: false },
+  '<': { usage: 0x36, shift: true },
+  '.': { usage: 0x37, shift: false },
+  '>': { usage: 0x37, shift: true },
+  '/': { usage: 0x38, shift: false },
+  '?': { usage: 0x38, shift: true },
+};
+
+function clampInt8(value: number): number {
+  return Math.max(-127, Math.min(127, Math.round(value)));
+}
+
+function clamp01(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(1, value));
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** 4-byte relative mouse report (Report ID 1 body): buttons, dx, dy, wheel. */
+export function buildMouseHidReport(buttons: number, dx: number, dy: number, wheel = 0): Buffer {
+  const buf = Buffer.alloc(4);
+  buf.writeUInt8(buttons & 0x07, 0);
+  buf.writeInt8(clampInt8(dx), 1);
+  buf.writeInt8(clampInt8(dy), 2);
+  buf.writeInt8(clampInt8(wheel), 3);
+  return buf;
+}
+
+/** 8-byte boot keyboard report (Report ID 2 body): modifiers, reserved, 6 keycodes. */
+export function buildKeyboardHidReport(modifiers: number, keycode: number): Buffer {
+  const buf = Buffer.alloc(8);
+  buf[0] = modifiers & 0xff;
+  buf[2] = keycode & 0xff;
+  return buf;
+}
+
+/** 1-byte Consumer Control report (Report ID 3 body): bit 0 = AC Home (0x0223). */
+export function buildConsumerHomeReport(pressed: boolean): Buffer {
+  return Buffer.from([pressed ? 0x01 : 0x00]);
+}
+
+/** Map a single printable ASCII / newline / tab character to USB HID Usage ID + Shift flag. */
+export function asciiToHidUsage(ch: string): { usage: number; shift: boolean } | null {
+  if (!ch || ch.length === 0) return null;
+  const code = ch.charCodeAt(0);
+  if (code >= 97 && code <= 122) {
+    return { usage: 0x04 + (code - 97), shift: false };
+  }
+  if (code >= 65 && code <= 90) {
+    return { usage: 0x04 + (code - 65), shift: true };
+  }
+  const digitIdx = LOWER_DIGITS.indexOf(ch);
+  if (digitIdx >= 0) {
+    return { usage: 0x1e + digitIdx, shift: false };
+  }
+  const shiftDigitIdx = SHIFTED_DIGITS.indexOf(ch);
+  if (shiftDigitIdx >= 0) {
+    return { usage: 0x1e + shiftDigitIdx, shift: true };
+  }
+  return SYMBOL_MAP[ch] ?? null;
+}
+
+export interface MacosBleHidOptions {
+  helperPath?: string;
+  helperArgs?: string[];
+  onLog?: (line: string) => void;
+}
+
+export class MacosBleHidService {
+  private child: ChildProcessWithoutNullStreams | null = null;
+  private radioState = 'stopped';
+  private advertising = false;
+  private subscribers = 0;
+  private ticketSeq = 0;
+  private lastError: string | undefined;
+  private readyWaiter: { resolve: () => void; timer: NodeJS.Timeout } | null = null;
+  private readonly pendingAcks = new Map<
+    number,
+    { resolve: (ok: boolean) => void; reject: (err: Error) => void; timer: NodeJS.Timeout }
+  >();
+
+  constructor(private readonly options: MacosBleHidOptions = {}) {}
+
+  resolveHelperPath(): string | null {
+    if (this.options.helperPath) {
+      return existsSync(this.options.helperPath) ? this.options.helperPath : null;
+    }
+    const envBin = process.env.PHONEEXPLORER_BLE_HID_BIN?.trim();
+    if (envBin && existsSync(envBin)) return envBin;
+    try {
+      const candidate = app.isPackaged
+        ? join(process.resourcesPath, 'phoneexplorer-ble-hid')
+        : join(app.getAppPath(), '.build', 'native', 'phoneexplorer-ble-hid');
+      if (existsSync(candidate)) return candidate;
+    } catch {
+      // Fallback for test environments outside Electron app lifecycle.
+      const devCandidate = join(process.cwd(), '.build', 'native', 'phoneexplorer-ble-hid');
+      if (existsSync(devCandidate)) return devCandidate;
+    }
+    return null;
+  }
+
+  get available(): boolean {
+    return process.platform === 'darwin' && Boolean(this.resolveHelperPath());
+  }
+
+  get ready(): boolean {
+    return this.child !== null && this.subscribers > 0;
+  }
+
+  status(): BleHidStatus {
+    const bin = this.resolveHelperPath();
+    return {
+      supported: process.platform === 'darwin' || Boolean(this.options.helperPath),
+      helperFound: Boolean(bin),
+      helperPath: bin,
+      running: this.child !== null,
+      advertising: this.advertising,
+      radioState: this.radioState,
+      subscribers: this.subscribers,
+      ...(this.lastError ? { error: this.lastError } : {}),
+    };
+  }
+
+  async start(deviceName = 'PhoneExplorer'): Promise<BleHidStatus> {
+    if (this.child) return this.status();
+    const bin = this.resolveHelperPath();
+    if (!bin) {
+      throw new Error(
+        'macOS BLE HID helper is not built yet. Run: npm run build:macos-helper',
+      );
+    }
+    this.lastError = undefined;
+    const child = spawn(bin, this.options.helperArgs ?? [], {
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    this.child = child;
+    this.radioState = 'starting';
+    this.advertising = false;
+    this.subscribers = 0;
+
+    const rl = readline.createInterface({ input: child.stdout });
+    rl.on('line', (line) => this.handleLine(line));
+    child.stderr.on('data', (chunk) => {
+      const text = String(chunk).trim();
+      if (text) this.options.onLog?.(`[ble-hid] ${text}`);
+    });
+    child.once('exit', (code) => {
+      rl.close();
+      if (this.child === child) {
+        this.child = null;
+        this.advertising = false;
+        this.subscribers = 0;
+        this.radioState = code && code !== 0 ? `exited:${code}` : 'stopped';
+        this.resolveReadyWaiter();
+        this.rejectPending(new Error('BLE HID helper exited.'));
+      }
+    });
+
+    const readyPromise = new Promise<void>((resolve) => {
+      const timer = setTimeout(() => {
+        if (this.readyWaiter?.timer === timer) this.resolveReadyWaiter();
+      }, 1_000);
+      timer.unref?.();
+      this.readyWaiter = { resolve, timer };
+    });
+
+    this.writeOp({ op: 'init', name: deviceName });
+    this.writeOp({ op: 'accept', on: true });
+    await readyPromise;
+    return this.status();
+  }
+
+  async stop(): Promise<void> {
+    this.resolveReadyWaiter();
+    const child = this.child;
+    if (!child) return;
+    this.writeOp({ op: 'stop' });
+    this.child = null;
+    this.advertising = false;
+    this.subscribers = 0;
+    this.radioState = 'stopped';
+    this.rejectPending(new Error('BLE HID stopped.'));
+    await sleep(40);
+    if (!child.killed) child.kill('SIGTERM');
+  }
+
+  private resolveReadyWaiter(): void {
+    const waiter = this.readyWaiter;
+    if (!waiter) return;
+    this.readyWaiter = null;
+    clearTimeout(waiter.timer);
+    waiter.resolve();
+  }
+
+  private rejectPending(err: Error): void {
+    for (const [ticket, entry] of this.pendingAcks) {
+      clearTimeout(entry.timer);
+      entry.reject(err);
+      this.pendingAcks.delete(ticket);
+    }
+  }
+
+  private writeOp(payload: Record<string, unknown>): void {
+    if (!this.child || !this.child.stdin.writable) {
+      throw new Error('BLE HID helper is not running.');
+    }
+    this.child.stdin.write(`${JSON.stringify(payload)}\n`);
+  }
+
+  private handleLine(raw: string): void {
+    let msg: Record<string, unknown>;
+    try {
+      msg = JSON.parse(raw) as Record<string, unknown>;
+    } catch {
+      return;
+    }
+    const event = msg.event;
+    if (event === 'radio' && typeof msg.state === 'string') {
+      this.radioState = msg.state;
+      if (msg.state !== 'unknown' && msg.state !== 'poweredOn') {
+        this.resolveReadyWaiter();
+      }
+    } else if (event === 'advertising') {
+      this.advertising = Boolean(msg.active);
+    } else if (event === 'ready') {
+      if (typeof msg.subscribers === 'number') this.subscribers = msg.subscribers;
+      if (typeof msg.radio === 'string') this.radioState = msg.radio;
+      if (typeof msg.advertising === 'boolean') this.advertising = msg.advertising;
+      this.resolveReadyWaiter();
+    } else if (event === 'error' && typeof msg.message === 'string') {
+      this.lastError = msg.message;
+      this.options.onLog?.(`[ble-hid] ${msg.message}`);
+      this.resolveReadyWaiter();
+    } else if (event === 'ack' && typeof msg.ticket === 'number') {
+      const entry = this.pendingAcks.get(msg.ticket);
+      if (entry) {
+        this.pendingAcks.delete(msg.ticket);
+        clearTimeout(entry.timer);
+        entry.resolve(Boolean(msg.ok));
+      }
+    }
+  }
+
+  async sendHid(report: 1 | 2 | 3, data: Buffer, timeoutMs = 2_000): Promise<boolean> {
+    if (!this.child) throw new Error('BLE HID helper is not running.');
+    const ticket = ++this.ticketSeq;
+    return await new Promise<boolean>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pendingAcks.delete(ticket);
+        reject(new Error(`BLE HID report ${report} timed out.`));
+      }, timeoutMs);
+      this.pendingAcks.set(ticket, { resolve, reject, timer });
+      this.writeOp({
+        op: 'hid',
+        ticket,
+        report,
+        data: data.toString('base64'),
+      });
+    });
+  }
+
+  async homeCursor(): Promise<void> {
+    for (let i = 0; i < 12; i += 1) {
+      await this.sendHid(1, buildMouseHidReport(0, -120, -120, 0));
+      await sleep(8);
+    }
+  }
+
+  async moveTo(nx: number, ny: number): Promise<void> {
+    await this.homeCursor();
+    const x = clamp01(nx);
+    const y = clamp01(ny);
+    const targetDx = Math.round(x * 320);
+    const targetDy = Math.round(y * 680);
+    let remX = targetDx;
+    let remY = targetDy;
+    while (remX !== 0 || remY !== 0) {
+      const stepX = Math.max(-80, Math.min(80, remX));
+      const stepY = Math.max(-80, Math.min(80, remY));
+      await this.sendHid(1, buildMouseHidReport(0, stepX, stepY, 0));
+      remX -= stepX;
+      remY -= stepY;
+      await sleep(10);
+    }
+  }
+
+  async tap(nx: number, ny: number): Promise<void> {
+    await this.moveTo(nx, ny);
+    await this.sendHid(1, buildMouseHidReport(1, 0, 0, 0));
+    await sleep(30);
+    await this.sendHid(1, buildMouseHidReport(0, 0, 0, 0));
+  }
+
+  async longPress(nx: number, ny: number, durationMs = 700): Promise<void> {
+    await this.moveTo(nx, ny);
+    await this.sendHid(1, buildMouseHidReport(1, 0, 0, 0));
+    await sleep(Math.max(300, durationMs));
+    await this.sendHid(1, buildMouseHidReport(0, 0, 0, 0));
+  }
+
+  async swipe(x1: number, y1: number, x2: number, y2: number, durationMs = 320): Promise<void> {
+    const sx = clamp01(x1);
+    const sy = clamp01(y1);
+    const ex = clamp01(x2);
+    const ey = clamp01(y2);
+    await this.moveTo(sx, sy);
+    await this.sendHid(1, buildMouseHidReport(1, 0, 0, 0));
+    const steps = Math.max(4, Math.min(16, Math.round(durationMs / 24)));
+    const delay = Math.max(10, Math.round(durationMs / steps));
+    const totalDx = (ex - sx) * 320;
+    const totalDy = (ey - sy) * 680;
+    for (let i = 1; i <= steps; i += 1) {
+      await sleep(delay);
+      await this.sendHid(
+        1,
+        buildMouseHidReport(1, Math.round(totalDx / steps), Math.round(totalDy / steps), 0),
+      );
+    }
+    await this.sendHid(1, buildMouseHidReport(0, 0, 0, 0));
+  }
+
+  async press(key: KeyAction): Promise<void> {
+    if (key === 'home') {
+      await this.sendHid(3, buildConsumerHomeReport(true));
+      await sleep(24);
+      await this.sendHid(3, buildConsumerHomeReport(false));
+      return;
+    }
+    if (key === 'back') {
+      await this.swipe(0.015, 0.5, 0.42, 0.5, 220);
+      return;
+    }
+    if (key === 'recents') {
+      await this.swipe(0.5, 0.98, 0.5, 0.65, 380);
+      return;
+    }
+    throw new Error(`BLE HID does not support hardware key "${key}".`);
+  }
+
+  async typeText(text: string): Promise<void> {
+    for (const ch of text) {
+      const mapped = asciiToHidUsage(ch);
+      if (!mapped) continue;
+      const mod = mapped.shift ? MOD_LEFT_SHIFT : 0;
+      await this.sendHid(2, buildKeyboardHidReport(mod, mapped.usage));
+      await sleep(16);
+      await this.sendHid(2, buildKeyboardHidReport(0, 0));
+      await sleep(16);
+    }
+  }
+}
