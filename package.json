@@ -1,6 +1,6 @@
 {
   "name": "phoneexplorer",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "A desktop bridge for your phone — mirror it, browse its app store, install and open apps.",
   "main": "./out/main/index.js",
   "author": "DansiDanutz",
@@ -26,7 +26,8 @@
     "mcp": "node mcp/server.mjs",
     "e2e:mcp": "npm run build && node scripts/e2e-mcp.mjs",
     "smoke:automation": "npm run build && node scripts/smoke-automation-real.mjs",
-    "audit": "node scripts/phone-audit.mjs"
+    "audit": "node scripts/phone-audit.mjs",
+    "build:macos-helper": "bash scripts/build-macos-helper.sh"
   },
   "devDependencies": {
     "@types/node": "^24.10.1",

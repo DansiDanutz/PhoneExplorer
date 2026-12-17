@@ -4,7 +4,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-export const STAR_GOAL = 100;
+export const STAR_GOAL = 0;
 const RELEASES_URL = 'https://github.com/DansiDanutz/PhoneExplorer/releases/latest';
 const START = '<!-- download:start -->';
 const END = '<!-- download:end -->';
@@ -12,7 +12,7 @@ const END = '<!-- download:end -->';
 const UNLOCKED_BLOCK = `${START}
 <a href="${RELEASES_URL}"><img src="docs/media/download-mac.svg" width="240" height="48" alt="Download for Mac"></a>
 
-<sub>Thanks for the ${STAR_GOAL} stars. Signed and notarized by Apple: open the DMG and drag PhoneExplorer to Applications.</sub>
+<sub>Signed and notarized by Apple: open the DMG and drag PhoneExplorer to Applications, or install via Homebrew.</sub>
 ${END}`;
 
 /**

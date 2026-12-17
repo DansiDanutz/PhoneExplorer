@@ -1,6 +1,7 @@
-import type { LocalVisionStatus } from '../../shared/types';
+import type { LocalVisionStatus, VisionProvider } from '../../shared/types';
 
 const PREFERRED_VISION_MODELS = [
+  'qwen3.5:4b',
   'qwen3-vl:8b-instruct',
   'qwen3-vl:4b-instruct',
   'qwen3-vl:8b',
@@ -9,16 +10,20 @@ const PREFERRED_VISION_MODELS = [
   'qwen2.5vl',
 ];
 
-const VISION_MODEL_RE = /qwen.*vl|gui-owl|ui-tars|vision|llava|minicpm-v/i;
+const VISION_MODEL_RE = /qwen3\.5|qwen.*vl|gui-owl|ui-tars|vision|llava|minicpm-v/i;
 const DESTRUCTIVE_RE =
   /(delete|remove|uninstall|reset|erase|format|wipe|buy|purchase|payment|pay\b|withdraw|deposit|transfer|logout|log\s?out|sign\s?out|deactivate|factory)/i;
 
 const DEFAULT_KEEP_ALIVE = '60s';
 const DEFAULT_KEEP_ALIVE_SECONDS = 60;
+const DEFAULT_MANINA_LOCATE_URL = 'https://llm.manina.ai/v1/locate';
 
 export interface VisionGrounderOptions {
   endpoint?: string;
   preferredModel?: string;
+  provider?: VisionProvider;
+  apiUrl?: string;
+  apiKey?: string;
   fetchImpl?: typeof fetch;
 }
 
@@ -27,7 +32,13 @@ export interface VisionGroundInput {
   imageBase64: string;
   width: number;
   height: number;
+  /** Dimensions of the JPEG passed in `imageBase64` (used by pixel-space APIs). */
+  imageWidth?: number;
+  imageHeight?: number;
   model?: string;
+  provider?: VisionProvider;
+  apiUrl?: string;
+  apiKey?: string;
 }
 
 export interface VisionGroundOutput {
@@ -51,6 +62,8 @@ interface RawGroundJson {
   x?: unknown;
   y?: unknown;
   box?: unknown;
+  bbox_2d?: unknown;
+  point?: unknown;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -109,23 +122,59 @@ function toFiniteNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
+function normalizeBoxArray(raw: unknown): [number, number, number, number] | null {
+  if (!Array.isArray(raw) || raw.length !== 4) return null;
+  const nums = raw.map(toFiniteNumber);
+  if (!nums.every((value): value is number => value !== null)) return null;
+  const x1 = clamp(Math.min(nums[0], nums[2]), 0, 1000);
+  const y1 = clamp(Math.min(nums[1], nums[3]), 0, 1000);
+  const x2 = clamp(Math.max(nums[0], nums[2]), 0, 1000);
+  const y2 = clamp(Math.max(nums[1], nums[3]), 0, 1000);
+  return [x1, y1, x2, y2];
+}
+
+function extractPointNumbers(parsed: RawGroundJson): { x: number | null; y: number | null } {
+  const directX = toFiniteNumber(parsed.x);
+  const directY = toFiniteNumber(parsed.y);
+  if (directX !== null && directY !== null) {
+    return { x: directX, y: directY };
+  }
+  if (Array.isArray(parsed.point) && parsed.point.length >= 2) {
+    return { x: toFiniteNumber(parsed.point[0]), y: toFiniteNumber(parsed.point[1]) };
+  }
+  if (parsed.point && typeof parsed.point === 'object' && !Array.isArray(parsed.point)) {
+    const obj = parsed.point as { x?: unknown; y?: unknown };
+    return { x: toFiniteNumber(obj.x), y: toFiniteNumber(obj.y) };
+  }
+  return { x: directX, y: directY };
+}
+
+function isLoopbackUrl(url: string): boolean {
+  return /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?(\/|$)/i.test(url.trim());
+}
+
 const SYSTEM_PROMPT = [
   'You are a mobile GUI element grounder.',
   'Given a phone screenshot and a user goal, locate the single UI control that best advances the goal.',
   'Use a normalized 0..1000 coordinate grid where (0,0) is top-left and (1000,1000) is bottom-right.',
   'Return strictly one JSON object with keys:',
   '{"found": boolean, "label": string, "reason": string, "confidence": number, "destructive": boolean, "x": number, "y": number, "box": [x1, y1, x2, y2]}',
+  'Compact {"bbox_2d": [x1, y1, x2, y2]} is also accepted.',
   'Mark destructive=true for irreversible actions (delete, erase, reset, buy, pay, transfer, logout, uninstall).',
   'If no suitable element is visible, set found=false, confidence=0, x=0, y=0, box=[0,0,0,0].',
 ].join(' ');
 
 /**
- * Local Ollama Vision GUI grounder (`127.0.0.1:11434`) with 60s idle-unloading
- * and destructive-action classification for Pixel/Canvas/Flutter/Unity apps.
+ * Local-first Vision GUI grounder (Ollama `127.0.0.1:11434` by default with 60s
+ * idle-unloading and Apache-2.0 `qwen3.5:4b` priority), plus optional opt-in
+ * BYOK OpenAI-compatible or Manina Locate API endpoints.
  */
 export class LocalVisionGrounder {
   private readonly endpoint: string;
   private readonly preferredModel: string | undefined;
+  private readonly defaultProvider: VisionProvider;
+  private readonly defaultApiUrl: string | undefined;
+  private readonly defaultApiKey: string | undefined;
   private readonly fetchImpl: typeof fetch;
 
   constructor(options: VisionGrounderOptions = {}) {
@@ -135,6 +184,17 @@ export class LocalVisionGrounder {
       'http://127.0.0.1:11434'
     ).replace(/\/$/, '');
     this.preferredModel = options.preferredModel ?? process.env.PHONEEXPLORER_VISION_MODEL;
+    const envProvider = process.env.PHONEEXPLORER_VISION_PROVIDER;
+    this.defaultProvider =
+      options.provider ??
+      (envProvider === 'openai-compatible' || envProvider === 'manina-locate'
+        ? envProvider
+        : 'ollama');
+    this.defaultApiUrl = options.apiUrl ?? process.env.PHONEEXPLORER_VISION_API_URL;
+    this.defaultApiKey =
+      options.apiKey ??
+      process.env.PHONEEXPLORER_VISION_API_KEY ??
+      process.env.PHONEEXPLORER_MANINA_API_KEY;
     this.fetchImpl = options.fetchImpl ?? fetch;
   }
 
@@ -147,6 +207,7 @@ export class LocalVisionGrounder {
         return {
           available: false,
           endpoint: this.endpoint,
+          provider: this.defaultProvider,
           model: null,
           installedModels: [],
           keepAliveSeconds: DEFAULT_KEEP_ALIVE_SECONDS,
@@ -166,17 +227,19 @@ export class LocalVisionGrounder {
       return {
         available: true,
         endpoint: this.endpoint,
+        provider: this.defaultProvider,
         model,
         installedModels,
         keepAliveSeconds: DEFAULT_KEEP_ALIVE_SECONDS,
         error: model
           ? undefined
-          : 'No local vision model found in Ollama. Pull qwen3-vl:8b-instruct or qwen2.5vl:7b.',
+          : 'No local vision model found in Ollama. Pull qwen3.5:4b or qwen3-vl:8b-instruct.',
       };
     } catch (error) {
       return {
         available: false,
         endpoint: this.endpoint,
+        provider: this.defaultProvider,
         model: null,
         installedModels: [],
         keepAliveSeconds: DEFAULT_KEEP_ALIVE_SECONDS,
@@ -192,7 +255,24 @@ export class LocalVisionGrounder {
     if (!goal) throw new Error('A grounding goal is required.');
     const width = Math.max(1, Math.round(input.width));
     const height = Math.max(1, Math.round(input.height));
+    const provider = input.provider ?? this.defaultProvider;
 
+    if (provider === 'manina-locate') {
+      return await this.groundWithManinaLocate(input, goal, width, height);
+    }
+    if (provider === 'openai-compatible') {
+      return await this.groundWithOpenAiCompatible(input, goal, width, height);
+    }
+
+    return await this.groundWithOllama(input, goal, width, height);
+  }
+
+  private async groundWithOllama(
+    input: VisionGroundInput,
+    goal: string,
+    width: number,
+    height: number,
+  ): Promise<VisionGroundOutput> {
     let model = input.model?.trim() || '';
     if (!model) {
       const current = await this.status();
@@ -202,7 +282,7 @@ export class LocalVisionGrounder {
       if (!current.model) {
         throw new Error(
           current.error ??
-            'No local vision model installed. Run: ollama pull qwen3-vl:8b-instruct',
+            'No local vision model installed. Run: ollama pull qwen3.5:4b',
         );
       }
       model = current.model;
@@ -263,6 +343,196 @@ export class LocalVisionGrounder {
       throw error;
     }
 
+    return this.buildNormalizedOutput(
+      parsed,
+      typeof payload.model === 'string' ? payload.model : model,
+      goal,
+      width,
+      height,
+    );
+  }
+
+  private async groundWithOpenAiCompatible(
+    input: VisionGroundInput,
+    goal: string,
+    width: number,
+    height: number,
+  ): Promise<VisionGroundOutput> {
+    const rawUrl = (input.apiUrl ?? this.defaultApiUrl ?? '').trim().replace(/\/$/, '');
+    if (!rawUrl) {
+      throw new Error('OpenAI-compatible vision provider requires an apiUrl.');
+    }
+    const apiKey = (input.apiKey ?? this.defaultApiKey ?? '').trim();
+    if (!apiKey && !isLoopbackUrl(rawUrl)) {
+      throw new Error('OpenAI-compatible cloud vision requires a user-supplied apiKey.');
+    }
+    const model = (input.model ?? this.preferredModel ?? '').trim() || 'qwen3.5-4b';
+    const endpoint = rawUrl.endsWith('/chat/completions') ? rawUrl : `${rawUrl}/chat/completions`;
+
+    const response = await this.fetchImpl(endpoint, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}),
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0,
+        max_tokens: 512,
+        messages: [
+          { role: 'system', content: SYSTEM_PROMPT },
+          {
+            role: 'user',
+            content: [
+              {
+                type: 'text',
+                text: `Goal: ${goal}\nPhone screen resolution: ${width}x${height}. Return JSON only.`,
+              },
+              {
+                type: 'image_url',
+                image_url: { url: `data:image/jpeg;base64,${input.imageBase64}` },
+              },
+            ],
+          },
+        ],
+      }),
+      signal: AbortSignal.timeout(60_000),
+    }).catch((error: unknown) => {
+      throw new Error(
+        `OpenAI-compatible vision request failed: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    });
+
+    if (!response.ok) {
+      const detail = await response.text().catch(() => '');
+      throw new Error(
+        `OpenAI-compatible vision returned HTTP ${response.status}${detail ? `: ${detail.slice(0, 240)}` : ''}`,
+      );
+    }
+
+    const payload = (await response.json()) as {
+      model?: unknown;
+      choices?: Array<{ message?: { content?: unknown } }>;
+    };
+    const content = payload.choices?.[0]?.message?.content;
+    if (typeof content !== 'string' || !content.trim()) {
+      throw new Error('OpenAI-compatible vision endpoint returned an empty response.');
+    }
+    const parsed = extractJsonObject(content);
+    return this.buildNormalizedOutput(
+      parsed,
+      typeof payload.model === 'string' ? payload.model : model,
+      goal,
+      width,
+      height,
+    );
+  }
+
+  private async groundWithManinaLocate(
+    input: VisionGroundInput,
+    goal: string,
+    width: number,
+    height: number,
+  ): Promise<VisionGroundOutput> {
+    const apiKey = (input.apiKey ?? this.defaultApiKey ?? '').trim();
+    if (!apiKey) {
+      throw new Error(
+        'Manina Locate API requires a user-supplied API key (apiKey or PHONEEXPLORER_MANINA_API_KEY).',
+      );
+    }
+    const endpoint = (input.apiUrl ?? this.defaultApiUrl ?? DEFAULT_MANINA_LOCATE_URL).trim();
+
+    const response = await this.fetchImpl(endpoint, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        image: input.imageBase64,
+        text: goal,
+      }),
+      signal: AbortSignal.timeout(30_000),
+    }).catch((error: unknown) => {
+      throw new Error(
+        `Manina Locate request failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    });
+
+    if (!response.ok) {
+      const detail = await response.text().catch(() => '');
+      throw new Error(
+        `Manina Locate API returned HTTP ${response.status}${detail ? `: ${detail.slice(0, 240)}` : ''}`,
+      );
+    }
+
+    const data = (await response.json()) as {
+      on_screen?: unknown;
+      point?: { x?: unknown; y?: unknown } | null;
+      model?: unknown;
+    };
+    const onScreen = data.on_screen === true;
+    const rawX = toFiniteNumber(data.point?.x);
+    const rawY = toFiniteNumber(data.point?.y);
+    const label = goal.slice(0, 120);
+    const destructive = DESTRUCTIVE_RE.test(label);
+
+    if (!onScreen || rawX === null || rawY === null) {
+      return {
+        model: typeof data.model === 'string' ? data.model : 'manina-4b-lite',
+        found: false,
+        label,
+        reason: 'Element not present on screen.',
+        confidence: 0,
+        destructive,
+        pixel: null,
+        normalized: null,
+        bounds: null,
+      };
+    }
+
+    const sentW = Math.max(1, Math.round(input.imageWidth ?? width));
+    const sentH = Math.max(1, Math.round(input.imageHeight ?? height));
+    const normX = clamp(rawX / sentW, 0, 1);
+    const normY = clamp(rawY / sentH, 0, 1);
+    const pixel = {
+      x: clamp(Math.round(normX * width), 0, Math.max(0, width - 1)),
+      y: clamp(Math.round(normY * height), 0, Math.max(0, height - 1)),
+    };
+    const half = Math.max(24, Math.round(Math.min(width, height) * 0.04));
+    const bx = clamp(pixel.x - half, 0, Math.max(0, width - 1));
+    const by = clamp(pixel.y - half, 0, Math.max(0, height - 1));
+
+    return {
+      model: typeof data.model === 'string' ? data.model : 'manina-4b-lite',
+      found: true,
+      label,
+      reason: 'Located via BYOK Manina Locate API',
+      confidence: 0.9,
+      destructive,
+      pixel,
+      normalized: {
+        x: Number((pixel.x / width).toFixed(4)),
+        y: Number((pixel.y / height).toFixed(4)),
+      },
+      bounds: {
+        x: bx,
+        y: by,
+        width: Math.min(width - bx, half * 2),
+        height: Math.min(height - by, half * 2),
+      },
+    };
+  }
+
+  private buildNormalizedOutput(
+    parsed: RawGroundJson,
+    model: string,
+    goal: string,
+    width: number,
+    height: number,
+  ): VisionGroundOutput {
     const found = parsed.found !== false;
     const label =
       typeof parsed.label === 'string' && parsed.label.trim()
@@ -270,21 +540,10 @@ export class LocalVisionGrounder {
         : goal.slice(0, 120);
     const reason =
       typeof parsed.reason === 'string' ? parsed.reason.trim().slice(0, 300) : '';
-    const confidence = clamp(toFiniteNumber(parsed.confidence) ?? (found ? 0.5 : 0), 0, 1);
+    const confidence = clamp(toFiniteNumber(parsed.confidence) ?? (found ? 0.85 : 0), 0, 1);
 
-    const boxArr = Array.isArray(parsed.box) ? parsed.box.map(toFiniteNumber) : [];
-    const hasBox = boxArr.length === 4 && boxArr.every((value): value is number => value !== null);
-    let boxNorm: [number, number, number, number] | null = null;
-    if (hasBox) {
-      const x1 = clamp(Math.min(boxArr[0]!, boxArr[2]!), 0, 1000);
-      const y1 = clamp(Math.min(boxArr[1]!, boxArr[3]!), 0, 1000);
-      const x2 = clamp(Math.max(boxArr[0]!, boxArr[2]!), 0, 1000);
-      const y2 = clamp(Math.max(boxArr[1]!, boxArr[3]!), 0, 1000);
-      boxNorm = [x1, y1, x2, y2];
-    }
-
-    const rawX = toFiniteNumber(parsed.x);
-    const rawY = toFiniteNumber(parsed.y);
+    const boxNorm = normalizeBoxArray(parsed.box) ?? normalizeBoxArray(parsed.bbox_2d);
+    const { x: rawX, y: rawY } = extractPointNumbers(parsed);
     const normX =
       rawX !== null ? clamp(rawX, 0, 1000) : boxNorm ? (boxNorm[0] + boxNorm[2]) / 2 : null;
     const normY =
@@ -336,7 +595,7 @@ export class LocalVisionGrounder {
       parsed.destructive === true || DESTRUCTIVE_RE.test(label) || DESTRUCTIVE_RE.test(reason);
 
     return {
-      model: typeof payload.model === 'string' ? payload.model : model,
+      model,
       found: Boolean(validCoords),
       label,
       reason,

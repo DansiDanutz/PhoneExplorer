@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import { app } from 'electron';
@@ -7,6 +7,7 @@ import type { AppState, ArtefactSection, KeyAction, Screenshot } from '../shared
 import type { DeviceManager } from './services/manager';
 import { AUTOMATION_PATHS, createAutomationRoutes } from './bridge-automation';
 import { AUDIT_GET_PATHS, AUDIT_POST_PATHS, createAuditRoutes } from './bridge-audit';
+import { handleHttpMcpMessage } from './mcp-http';
 
 const KEY_ACTIONS = new Set<KeyAction>([
   'home',
@@ -73,6 +74,19 @@ function number(value: unknown, field: string, min: number, max: number): number
     throw new Error(`${field} must be a number between ${min} and ${max}.`);
   }
   return value;
+}
+
+function safeTokenEqual(expected: string, actual: string): boolean {
+  if (!expected || !actual) return false;
+  const a = Buffer.from(expected, 'utf8');
+  const b = Buffer.from(actual, 'utf8');
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function optionalDeviceId(input: Record<string, unknown>): string | undefined {
+  return typeof input.deviceId === 'string' && input.deviceId.trim()
+    ? input.deviceId.trim().slice(0, 200)
+    : undefined;
 }
 
 async function summarizeState(state: AppState, manager: DeviceManager): Promise<Record<string, unknown>> {
@@ -186,38 +200,26 @@ export async function startMcpBridge({ manager }: BridgeOptions): Promise<Bridge
   let server: Server;
   const automation = createAutomationRoutes(manager);
   const audit = createAuditRoutes(manager);
-  const handler = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    try {
-      const origin = req.socket.remoteAddress ?? '';
-      if (!/^(127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/.test(origin)) {
-        fail(res, 403, 'Loopback connections only.');
-        return;
-      }
-      const auth = req.headers.authorization ?? '';
-      const supplied = auth.startsWith('Bearer ') ? auth.slice(7) : String(req.headers['x-phoneexplorer-token'] ?? '');
-      if (supplied !== token) {
-        fail(res, 401, 'Missing or invalid bridge token.');
-        return;
-      }
-      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
-      const path = route(url.pathname);
-      const method = req.method ?? 'GET';
 
-      if (method === 'GET' && path === '/v1/health') {
-        json(res, 200, { ok: true, app: 'PhoneExplorer', version: app.getVersion() });
-        return;
+  const dispatchRoute = async (
+    method: string,
+    path: string,
+    url: URL,
+    input: Record<string, unknown>,
+  ): Promise<Record<string, unknown> | null> => {
+    if (method === 'GET') {
+      if (path === '/v1/health') {
+        return { ok: true, app: 'PhoneExplorer', version: app.getVersion() };
       }
-      if (method === 'GET' && path === '/v1/status') {
-        json(res, 200, await summarizeState(manager.getState(), manager));
-        return;
+      if (path === '/v1/status') {
+        return await summarizeState(manager.getState(), manager);
       }
-      if (method === 'GET' && path === '/v1/devices') {
-        json(res, 200, { ok: true, devices: manager.getState().devices });
-        return;
+      if (path === '/v1/devices') {
+        return { ok: true, devices: manager.getState().devices };
       }
-      if (method === 'GET' && path === '/v1/screenshots') {
+      if (path === '/v1/screenshots') {
         const shots = await manager.listScreenshots();
-        json(res, 200, {
+        return {
           ok: true,
           screenshots: shots.map((shot) => ({
             id: shot.id,
@@ -230,122 +232,182 @@ export async function startMcpBridge({ manager }: BridgeOptions): Promise<Bridge
             group: shot.group,
             thumbnail: shot.thumbnail,
           })),
-        });
-        return;
+        };
       }
-      if (method === 'GET' && path === '/v1/screenshot-image') {
+      if (path === '/v1/screenshot-image') {
         const id = url.searchParams.get('id') ?? '';
         const shot = (await manager.listScreenshots()).find((item) => item.id === id);
         if (!shot) {
-          fail(res, 404, 'Screenshot not found.');
-          return;
+          throw Object.assign(new Error('Screenshot not found.'), { statusCode: 404 });
         }
         const image = await manager.loadScreenshot(id);
-        json(res, 200, { ok: true, id, image });
-        return;
+        return { ok: true, id, image };
       }
-      if (method === 'GET' && path === '/v1/artefact') {
-        json(res, 200, { ok: true, artefact: artSummary(await manager.getArtefact()) });
-        return;
+      if (path === '/v1/artefact') {
+        return { ok: true, artefact: artSummary(await manager.getArtefact()) };
       }
-      if (method === 'GET' && AUDIT_GET_PATHS.has(path)) {
-        json(res, 200, { ok: true, ...(await audit.handleGet(path, url)) });
-        return;
+      if (path === '/v1/remote/status') {
+        return { ok: true, ...(await manager.remoteStatus()) };
       }
+      if (AUDIT_GET_PATHS.has(path)) {
+        return { ok: true, ...(await audit.handleGet(path, url)) };
+      }
+      return null;
+    }
 
-      if (method !== 'POST') {
+    if (method !== 'POST') return null;
+
+    if (path === '/v1/select') {
+      const id = text(input.id, 'id', 200);
+      await manager.resolveTargetDevice(id);
+      return await summarizeState(manager.getState(), manager);
+    }
+    if (path === '/v1/refresh') {
+      const state = await manager.refreshDevices();
+      return await summarizeState(state, manager);
+    }
+    if (path === '/v1/remote/enable') {
+      const httpsPort =
+        input.httpsPort !== undefined ? number(input.httpsPort, 'httpsPort', 443, 65_535) : undefined;
+      const ttlHours = input.ttlHours !== undefined ? number(input.ttlHours, 'ttlHours', 1, 168) : undefined;
+      return { ok: true, ...(await manager.remoteEnable({ httpsPort, ttlHours })) };
+    }
+    if (path === '/v1/remote/disable') {
+      return { ok: true, ...(await manager.remoteDisable()) };
+    }
+    if (path === '/v1/remote/rotate') {
+      const ttlHours = input.ttlHours !== undefined ? number(input.ttlHours, 'ttlHours', 1, 168) : undefined;
+      return { ok: true, ...(await manager.remoteRotateToken(ttlHours)) };
+    }
+    if (path === '/v1/screenshot') {
+      await manager.resolveTargetDevice(optionalDeviceId(input));
+      const shot = await manager.capturePhoneScreen({
+        label: typeof input.label === 'string' ? input.label : 'MCP screenshot',
+        caption: typeof input.caption === 'string' ? input.caption : 'Captured through the MCP bridge.',
+        group: 'mcp',
+        quiet: true,
+      });
+      return { ok: true, screenshot: await screenshotPayload(shot, manager) };
+    }
+    if (path === '/v1/tap') {
+      await manager.resolveTargetDevice(optionalDeviceId(input));
+      await manager.tap(number(input.x, 'x', 0, 1), number(input.y, 'y', 0, 1));
+      return { ok: true };
+    }
+    if (path === '/v1/swipe') {
+      await manager.resolveTargetDevice(optionalDeviceId(input));
+      await manager.swipe(
+        number(input.x1, 'x1', 0, 1),
+        number(input.y1, 'y1', 0, 1),
+        number(input.x2, 'x2', 0, 1),
+        number(input.y2, 'y2', 0, 1),
+        typeof input.durationMs === 'number'
+          ? Math.max(100, Math.min(2000, Math.round(input.durationMs)))
+          : 320,
+      );
+      return { ok: true };
+    }
+    if (path === '/v1/key') {
+      const key = text(input.key, 'key', 20) as KeyAction;
+      if (!KEY_ACTIONS.has(key)) throw new Error('Unsupported key.');
+      await manager.resolveTargetDevice(optionalDeviceId(input));
+      await manager.press(key);
+      return { ok: true };
+    }
+    if (path === '/v1/open-app') {
+      const packageName = text(input.package, 'package', 200);
+      if (!PACKAGE_RE.test(packageName)) throw new Error('Invalid Android package name.');
+      await manager.resolveTargetDevice(optionalDeviceId(input));
+      await manager.openApp(packageName);
+      return { ok: true };
+    }
+    if (path === '/v1/ui') {
+      await manager.resolveTargetDevice(optionalDeviceId(input));
+      return { ok: true, nodes: await manager.dumpAndroidUi() };
+    }
+    if (path === '/v1/record/start') {
+      await manager.resolveTargetDevice(optionalDeviceId(input));
+      return { ok: true, recording: await manager.startPhoneRecording() };
+    }
+    if (path === '/v1/record/stop') {
+      await manager.resolveTargetDevice(optionalDeviceId(input));
+      const result = await manager.stopPhoneRecording();
+      return {
+        ok: true,
+        recording: {
+          ...result,
+          screenshots: result.screenshots.map(({ thumbnail: _thumbnail, ...shot }) => shot),
+        },
+      };
+    }
+    if (AUTOMATION_PATHS.has(path)) {
+      return { ok: true, ...(await automation.handle(path, input)) };
+    }
+    if (AUDIT_POST_PATHS.has(path)) {
+      return { ok: true, ...(await audit.handlePost(path, input)) };
+    }
+    if (path === '/v1/artefacts') {
+      return { ok: true, artefact: await makeArtefact(manager, input) };
+    }
+    return null;
+  };
+
+  const handler = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    try {
+      const origin = req.socket.remoteAddress ?? '';
+      if (!/^(127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/.test(origin)) {
+        fail(res, 403, 'Loopback connections only.');
+        return;
+      }
+      const auth = req.headers.authorization ?? '';
+      const supplied = auth.startsWith('Bearer ')
+        ? auth.slice(7)
+        : String(req.headers['x-phoneexplorer-token'] ?? '');
+      if (!safeTokenEqual(token, supplied) && !manager.verifyRemoteToken(supplied)) {
+        fail(res, 401, 'Missing or invalid bridge token.');
+        return;
+      }
+      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      const path = route(url.pathname);
+      const method = req.method ?? 'GET';
+
+      if (method !== 'GET' && method !== 'POST') {
         fail(res, 405, 'Method not allowed.');
         return;
       }
-      const input = await body(req);
+      const input = method === 'POST' ? await body(req) : {};
 
-      if (path === '/v1/select') {
-        const id = text(input.id, 'id', 200);
-        const state = await manager.selectDevice(id);
-        json(res, 200, await summarizeState(state, manager));
+      if (method === 'POST' && path === '/mcp') {
+        const mcpResult = await handleHttpMcpMessage(async (m, p, bodyArg, queryArg) => {
+          const targetUrl = new URL(`http://127.0.0.1${p}`);
+          if (queryArg) {
+            for (const [k, v] of Object.entries(queryArg)) targetUrl.searchParams.set(k, v);
+          }
+          const payload = await dispatchRoute(m, p, targetUrl, bodyArg ?? {});
+          if (!payload) throw new Error(`Unknown bridge endpoint: ${p}`);
+          return payload;
+        }, input);
+        if (mcpResult.isNotification) {
+          res.writeHead(202, { 'cache-control': 'no-store' });
+          res.end();
+          return;
+        }
+        json(res, mcpResult.status, mcpResult.body);
         return;
       }
-      if (path === '/v1/refresh') {
-        const state = await manager.refreshDevices();
-        json(res, 200, await summarizeState(state, manager));
+
+      const payload = await dispatchRoute(method, path, url, input);
+      if (!payload) {
+        fail(res, 404, 'Unknown bridge endpoint.');
         return;
       }
-      if (path === '/v1/screenshot') {
-        const shot = await manager.capturePhoneScreen({
-          label: typeof input.label === 'string' ? input.label : 'MCP screenshot',
-          caption: typeof input.caption === 'string' ? input.caption : 'Captured through the MCP bridge.',
-          group: 'mcp',
-          quiet: true,
-        });
-        json(res, 200, { ok: true, screenshot: await screenshotPayload(shot, manager) });
-        return;
-      }
-      if (path === '/v1/tap') {
-        await manager.tap(number(input.x, 'x', 0, 1), number(input.y, 'y', 0, 1));
-        json(res, 200, { ok: true });
-        return;
-      }
-      if (path === '/v1/swipe') {
-        await manager.swipe(
-          number(input.x1, 'x1', 0, 1),
-          number(input.y1, 'y1', 0, 1),
-          number(input.x2, 'x2', 0, 1),
-          number(input.y2, 'y2', 0, 1),
-          typeof input.durationMs === 'number'
-            ? Math.max(100, Math.min(2000, Math.round(input.durationMs)))
-            : 320,
-        );
-        json(res, 200, { ok: true });
-        return;
-      }
-      if (path === '/v1/key') {
-        const key = text(input.key, 'key', 20) as KeyAction;
-        if (!KEY_ACTIONS.has(key)) throw new Error('Unsupported key.');
-        await manager.press(key);
-        json(res, 200, { ok: true });
-        return;
-      }
-      if (path === '/v1/open-app') {
-        const packageName = text(input.package, 'package', 200);
-        if (!PACKAGE_RE.test(packageName)) throw new Error('Invalid Android package name.');
-        await manager.openApp(packageName);
-        json(res, 200, { ok: true });
-        return;
-      }
-      if (path === '/v1/ui') {
-        json(res, 200, { ok: true, nodes: await manager.dumpAndroidUi() });
-        return;
-      }
-      if (path === '/v1/record/start') {
-        json(res, 200, { ok: true, recording: await manager.startPhoneRecording() });
-        return;
-      }
-      if (path === '/v1/record/stop') {
-        const result = await manager.stopPhoneRecording();
-        json(res, 200, {
-          ok: true,
-          recording: {
-            ...result,
-            screenshots: result.screenshots.map(({ thumbnail: _thumbnail, ...shot }) => shot),
-          },
-        });
-        return;
-      }
-      if (AUTOMATION_PATHS.has(path)) {
-        json(res, 200, { ok: true, ...(await automation.handle(path, input)) });
-        return;
-      }
-      if (AUDIT_POST_PATHS.has(path)) {
-        json(res, 200, { ok: true, ...(await audit.handlePost(path, input)) });
-        return;
-      }
-      if (path === '/v1/artefacts') {
-        json(res, 200, { ok: true, artefact: await makeArtefact(manager, input) });
-        return;
-      }
-      fail(res, 404, 'Unknown bridge endpoint.');
+      json(res, 200, payload);
     } catch (error) {
-      fail(res, 500, error instanceof Error ? error.message : String(error));
+      const status =
+        typeof (error as { statusCode?: unknown })?.statusCode === 'number'
+          ? (error as { statusCode: number }).statusCode
+          : 500;
+      fail(res, status, error instanceof Error ? error.message : String(error));
     }
   };
   server = createServer((req, res) => {
