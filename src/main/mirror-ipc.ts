@@ -183,6 +183,17 @@ export function registerMirrorIpc({ manager, getWindow }: MirrorIpcOptions): Mir
         await activeEsp32Hid.typeText(input.text);
         return;
       }
+      if (input.type === 'key') {
+        if (input.action === 'down') {
+          await activeEsp32Hid.pressAndroidKey(input.keyCode, input.metaState);
+        }
+        return;
+      }
+      if (input.type === 'paste') {
+        const clip = (await clipboard.readText()).slice(0, MAX_CLIPBOARD);
+        if (clip) await activeEsp32Hid.typeText(clip);
+        return;
+      }
       if (input.type === 'nav') {
         await activeEsp32Hid.press(input.key === 'recents' ? 'recents' : (input.key as KeyAction));
         return;
@@ -239,6 +250,15 @@ export function registerMirrorIpc({ manager, getWindow }: MirrorIpcOptions): Mir
       }
       if (input.type === 'text' && ble.ready) {
         await ble.typeText(input.text);
+        return;
+      }
+      if (input.type === 'key' && ble.ready) {
+        await ble.sendAndroidKey(input.keyCode, input.metaState, input.action);
+        return;
+      }
+      if (input.type === 'paste' && ble.ready) {
+        const clip = (await clipboard.readText()).slice(0, MAX_CLIPBOARD);
+        if (clip) await ble.typeText(clip);
         return;
       }
       if (input.type === 'nav') {

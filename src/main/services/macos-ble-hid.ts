@@ -3,9 +3,29 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import readline from 'node:readline';
 import { app } from 'electron';
+import { ANDROID_KEY } from '../../shared/mirror-keys';
 import type { BleHidStatus, KeyAction } from '../../shared/types';
 
 const MOD_LEFT_SHIFT = 0x02;
+const MOD_LEFT_ALT = 0x04;
+const MOD_LEFT_GUI = 0x08;
+
+const ANDROID_TO_HID: Record<number, number> = {
+  [ANDROID_KEY.ENTER]: 0x28,
+  [ANDROID_KEY.ESCAPE]: 0x29,
+  [ANDROID_KEY.DEL]: 0x2a,
+  [ANDROID_KEY.TAB]: 0x2b,
+  [ANDROID_KEY.SPACE]: 0x2c,
+  [ANDROID_KEY.MOVE_HOME]: 0x4a,
+  [ANDROID_KEY.PAGE_UP]: 0x4b,
+  [ANDROID_KEY.FORWARD_DEL]: 0x4c,
+  [ANDROID_KEY.MOVE_END]: 0x4d,
+  [ANDROID_KEY.PAGE_DOWN]: 0x4e,
+  [ANDROID_KEY.DPAD_RIGHT]: 0x4f,
+  [ANDROID_KEY.DPAD_LEFT]: 0x50,
+  [ANDROID_KEY.DPAD_DOWN]: 0x51,
+  [ANDROID_KEY.DPAD_UP]: 0x52,
+};
 
 const LOWER_DIGITS = '1234567890';
 const SHIFTED_DIGITS = '!@#$%^&*()';
@@ -94,6 +114,25 @@ export function asciiToHidUsage(ch: string): { usage: number; shift: boolean } |
     return { usage: 0x1e + shiftDigitIdx, shift: true };
   }
   return SYMBOL_MAP[ch] ?? null;
+}
+
+/** Map an Android keycode + metaState from MirrorInput into USB HID Usage ID + HID modifiers (Cmd -> Left GUI for iOS). */
+export function androidKeyToHidUsage(
+  keyCode: number,
+  metaState = 0,
+): { usage: number; modifiers: number } | null {
+  let usage: number | undefined = ANDROID_TO_HID[keyCode];
+  if (usage === undefined) {
+    if (keyCode >= 29 && keyCode <= 54) usage = 0x04 + (keyCode - 29);
+    else if (keyCode === 7) usage = 0x27;
+    else if (keyCode >= 8 && keyCode <= 16) usage = 0x1e + (keyCode - 8);
+  }
+  if (usage === undefined) return null;
+  const modifiers =
+    (metaState & 0x1 ? MOD_LEFT_SHIFT : 0) |
+    (metaState & 0x2 ? MOD_LEFT_ALT : 0) |
+    (metaState & 0x1000 ? MOD_LEFT_GUI : 0);
+  return { usage, modifiers };
 }
 
 export interface MacosBleHidOptions {
@@ -384,5 +423,15 @@ export class MacosBleHidService {
       await this.sendHid(2, buildKeyboardHidReport(0, 0));
       await sleep(16);
     }
+  }
+
+  async sendAndroidKey(keyCode: number, metaState: number, action: 'down' | 'up'): Promise<boolean> {
+    const mapped = androidKeyToHidUsage(keyCode, metaState);
+    if (!mapped) return false;
+    const report =
+      action === 'down'
+        ? buildKeyboardHidReport(mapped.modifiers, mapped.usage)
+        : buildKeyboardHidReport(0, 0);
+    return await this.sendHid(2, report);
   }
 }

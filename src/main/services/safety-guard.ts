@@ -96,10 +96,10 @@ export class ActionSafetyGuard {
     const fingerprint = input.screenFingerprint?.trim() ?? '';
     const norm = normalizeLabel(input.label);
 
-    let category = classifyActionRisk(input.label, input.goal);
-    if (category === 'safe' && input.modelFlaggedDestructive) {
-      category = 'destructive';
-    }
+    const baseCategory = classifyActionRisk(input.label, input.goal);
+    // Preserve model-reported destructive warnings unless already classified as higher-risk 'money'.
+    const category: SafetyCategory =
+      input.modelFlaggedDestructive && baseCategory !== 'money' ? 'destructive' : baseCategory;
 
     // 1. Duplicate money guard: applies in ALL modes (including 'always').
     if (category === 'money' && this.moneyTappedCount >= 1) {
@@ -115,7 +115,7 @@ export class ActionSafetyGuard {
 
     // 2. Duplicate irreversible submit on an unchanged screen: applies in ALL modes.
     if (
-      category === 'irreversible_submit' &&
+      (category === 'irreversible_submit' || baseCategory === 'irreversible_submit') &&
       fingerprint &&
       this.lastIrreversible &&
       this.lastIrreversible.normalizedLabel === norm &&

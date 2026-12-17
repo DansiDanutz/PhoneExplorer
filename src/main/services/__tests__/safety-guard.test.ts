@@ -115,4 +115,47 @@ describe('ActionSafetyGuard', () => {
       }).allowed,
     ).toBe(true);
   });
+
+  it('preserves modelFlaggedDestructive for additive and submit labels without overriding money', () => {
+    const guard = new ActionSafetyGuard();
+
+    const saveWarn = guard.evaluate({
+      label: 'Save',
+      goal: 'save changes',
+      mode: 'auto',
+      modelFlaggedDestructive: true,
+    });
+    expect(saveWarn.allowed).toBe(false);
+    expect(saveWarn.category).toBe('destructive');
+    expect(saveWarn.blockedReason).toBe('destructive_requires_confirmation');
+
+    const confirmWarn = guard.evaluate({
+      label: 'Confirm',
+      goal: 'confirm action',
+      mode: 'auto',
+      modelFlaggedDestructive: true,
+    });
+    expect(confirmWarn.allowed).toBe(false);
+    expect(confirmWarn.category).toBe('destructive');
+
+    expect(
+      guard.evaluate({
+        label: 'Confirm',
+        goal: 'confirm action',
+        mode: 'auto',
+        modelFlaggedDestructive: true,
+        allowDestructive: true,
+      }).allowed,
+    ).toBe(true);
+
+    const moneyWarn = guard.evaluate({
+      label: 'Pay $10',
+      goal: 'pay $10',
+      mode: 'auto',
+      modelFlaggedDestructive: true,
+    });
+    expect(moneyWarn.allowed).toBe(false);
+    expect(moneyWarn.category).toBe('money');
+    expect(moneyWarn.blockedReason).toBe('money_requires_confirmation');
+  });
 });

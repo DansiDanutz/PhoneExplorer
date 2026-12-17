@@ -2042,6 +2042,15 @@ export class DeviceManager {
         else await this.adb.swipe(serial, cx - dx, cy, cx + dx, cy, 280);
       },
       screenshot: () => this.captureDevicePng(device),
+      ocrScreen: async () => {
+        const size = this.gestureSize(device);
+        const boxes = await this.ocrCurrentScreen();
+        return boxes.map((box) => ({
+          text: box.text,
+          x: Math.round(box.center.x * size.width),
+          y: Math.round(box.center.y * size.height),
+        }));
+      },
       ...(isAndroid
         ? {
             dumpXml: () => this.dumpAndroidHierarchyXml(serial),

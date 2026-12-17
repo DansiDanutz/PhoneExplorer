@@ -403,4 +403,65 @@ describe('audit-runner XML & scorecard engine', () => {
     expect(coldStartReport.scorecard.passed).toBe(true);
     expect(coldStartReport.scorecard.overall).toBe(10);
   });
+
+  it('supports iOS OCR-only text waits, taps, and assertions while failing unreadable notContains checks', async () => {
+    const tapped: Array<[number, number]> = [];
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+    const iosReport = await runAuditSpec(
+      {
+        name: 'iOS OCR Flow',
+        appPackage: 'com.example.ios',
+        steps: [
+          { action: 'wait', text: 'Continue', timeoutMs: 300 },
+          { action: 'tap_text', text: 'Continue', timeoutMs: 300, ms: 1 },
+          { action: 'assert_ui', contains: ['Continue'], notContains: ['Fatal Error'] },
+        ],
+      },
+      {
+        serial: 'IOS-1',
+        async launch() {},
+        async openUrl() {},
+        async tap(x, y) {
+          tapped.push([x, y]);
+        },
+        async swipe() {},
+        async screenshot() {
+          return png;
+        },
+        async ocrScreen() {
+          return [{ text: 'Continue', x: 196, y: 740 }];
+        },
+      },
+    );
+
+    expect(iosReport.scorecard.passed).toBe(true);
+    expect(iosReport.scorecard.overall).toBe(10);
+    expect(tapped).toEqual([[196, 740]]);
+
+    const emptyReport = await runAuditSpec(
+      {
+        name: 'Unreadable Assert',
+        appPackage: 'com.example.ios',
+        steps: [{ action: 'assert_ui', notContains: ['Fatal Error'] }],
+      },
+      {
+        serial: 'IOS-2',
+        async launch() {},
+        async openUrl() {},
+        async tap() {},
+        async swipe() {},
+        async screenshot() {
+          return png;
+        },
+        async ocrScreen() {
+          return [];
+        },
+      },
+    );
+
+    expect(emptyReport.scorecard.passed).toBe(false);
+    expect(emptyReport.steps[0]?.ok).toBe(false);
+    expect(emptyReport.steps[0]?.error).toMatch(/no readable text/i);
+  });
 });

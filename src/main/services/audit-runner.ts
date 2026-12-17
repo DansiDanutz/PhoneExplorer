@@ -163,6 +163,7 @@ export interface AuditRuntime {
   swipe(direction: 'up' | 'down' | 'left' | 'right'): Promise<void>;
   screenshot(): Promise<Buffer>;
   dumpXml?(): Promise<string>;
+  ocrScreen?(): Promise<Array<{ text: string; x: number; y: number }>>;
   attachCdp?(urlFilter?: string, socket?: string): Promise<CdpSessionLike>;
   runBackendCommand?(command: string[]): Promise<{ exitCode: number; stdout: string; stderr: string }>;
 }
@@ -239,6 +240,24 @@ export function extractXmlTexts(xml: string): string[] {
     if (attrs['content-desc']) out.push(attrs['content-desc'].trim());
   }
   return out.filter(Boolean);
+}
+
+function findOcrTextCenter(
+  boxes: Array<{ text: string; x: number; y: number }>,
+  targetText: string,
+  exact = false,
+): { x: number; y: number; matched: string } | null {
+  const needle = targetText.trim().toLowerCase();
+  if (!needle) return null;
+  for (const box of boxes) {
+    const text = box.text.trim();
+    if (!text) continue;
+    const lower = text.toLowerCase();
+    if (exact ? lower === needle : lower.includes(needle)) {
+      return { x: box.x, y: box.y, matched: text };
+    }
+  }
+  return null;
 }
 
 function matchesAnyPattern(url: string, patterns: string[] | undefined): boolean {
@@ -499,6 +518,11 @@ export async function runAuditSpec(spec: AuditSpec, runtime: AuditRuntime): Prom
               if (!matched) throw new Error(`Timed out waiting for CDP condition: ${step.expression}`);
               detail = 'CDP wait condition met';
             } else if (step.text) {
+              if (!runtime.dumpXml && !currentCdp() && !runtime.ocrScreen) {
+                throw new Error(
+                  `Cannot wait for text "${step.text}": no UI hierarchy, CDP, or OCR backend available.`,
+                );
+              }
               const deadline = Date.now() + (step.timeoutMs ?? 10_000);
               let found = false;
               while (Date.now() < deadline) {
@@ -508,17 +532,23 @@ export async function runAuditSpec(spec: AuditSpec, runtime: AuditRuntime): Prom
                     found = true;
                     break;
                   }
-                } else {
-                  const activeCdp = currentCdp();
-                  if (activeCdp) {
-                    const bodyText = await activeCdp.evaluate<string>(
-                      'document.body ? document.body.innerText : ""',
-                      false,
-                    );
-                    if (bodyText.toLowerCase().includes(step.text.toLowerCase())) {
-                      found = true;
-                      break;
-                    }
+                }
+                const activeCdp = currentCdp();
+                if (activeCdp) {
+                  const bodyText = await activeCdp.evaluate<string>(
+                    'document.body ? document.body.innerText : ""',
+                    false,
+                  );
+                  if (bodyText.toLowerCase().includes(step.text.toLowerCase())) {
+                    found = true;
+                    break;
+                  }
+                }
+                if (runtime.ocrScreen) {
+                  const ocrBoxes = await runtime.ocrScreen();
+                  if (findOcrTextCenter(ocrBoxes, step.text, Boolean(step.exact))) {
+                    found = true;
+                    break;
                   }
                 }
                 await sleep(300);
@@ -570,6 +600,11 @@ export async function runAuditSpec(spec: AuditSpec, runtime: AuditRuntime): Prom
           }
           case 'tap_text': {
             if (!step.text) throw new Error('tap_text step requires text.');
+            if (!runtime.dumpXml && !currentCdp() && !runtime.attachCdp && !runtime.ocrScreen) {
+              throw new Error(
+                `Cannot tap text "${step.text}": no UI hierarchy, CDP, or OCR backend available.`,
+              );
+            }
             let tapped = false;
             const deadline = Date.now() + (step.timeoutMs ?? 6_000);
             while (Date.now() <= deadline && !tapped) {
@@ -604,6 +639,19 @@ export async function runAuditSpec(spec: AuditSpec, runtime: AuditRuntime): Prom
                 );
                 if (domHit?.clicked) {
                   detail = `Tapped DOM element "${domHit.label}"`;
+                  tapped = true;
+                  break;
+                }
+              }
+              if (runtime.ocrScreen) {
+                const ocrHit = findOcrTextCenter(
+                  await runtime.ocrScreen(),
+                  step.text,
+                  Boolean(step.exact),
+                );
+                if (ocrHit) {
+                  await runtime.tap(ocrHit.x, ocrHit.y);
+                  detail = `Tapped OCR "${ocrHit.matched}" at (${ocrHit.x}, ${ocrHit.y})`;
                   tapped = true;
                   break;
                 }
@@ -653,13 +701,29 @@ export async function runAuditSpec(spec: AuditSpec, runtime: AuditRuntime): Prom
           }
           case 'assert_ui': {
             const texts: string[] = [];
+            let readable = false;
             if (runtime.dumpXml) {
               texts.push(...extractXmlTexts(await runtime.dumpXml()));
+              readable = true;
             }
             const uiCdp = currentCdp();
             if (uiCdp) {
               const body = await uiCdp.evaluate<string>('document.body ? document.body.innerText : ""', false);
               if (body) texts.push(body);
+              readable = true;
+            }
+            if (runtime.ocrScreen && (!runtime.dumpXml || texts.length === 0)) {
+              const ocrBoxes = await runtime.ocrScreen();
+              texts.push(...ocrBoxes.map((box) => box.text.trim()).filter(Boolean));
+              readable = true;
+            }
+            if (
+              !readable ||
+              (texts.length === 0 &&
+                (step.notContains?.length ?? 0) > 0 &&
+                (step.contains?.length ?? 0) === 0)
+            ) {
+              throw new Error('Cannot evaluate assert_ui: screen returned no readable text.');
             }
             const joined = texts.join('\n').toLowerCase();
             for (const expected of step.contains ?? []) {

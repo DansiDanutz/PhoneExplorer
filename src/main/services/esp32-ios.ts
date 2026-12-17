@@ -1,8 +1,41 @@
 import { execFile } from 'node:child_process';
 import net from 'node:net';
-import type { MirrorVideoPacket } from '../../shared/mirror-keys';
+import { ANDROID_KEY, type MirrorVideoPacket } from '../../shared/mirror-keys';
 import type { Esp32DeviceConfig, KeyAction } from '../../shared/types';
 import type { MirrorSink } from './scrcpy-mirror';
+
+const ANDROID_TO_ESP32_KEY: Record<number, string> = {
+  [ANDROID_KEY.ENTER]: 'enter',
+  [ANDROID_KEY.DEL]: 'backspace',
+  [ANDROID_KEY.FORWARD_DEL]: 'delete',
+  [ANDROID_KEY.TAB]: 'tab',
+  [ANDROID_KEY.SPACE]: 'space',
+  [ANDROID_KEY.ESCAPE]: 'esc',
+  [ANDROID_KEY.DPAD_UP]: 'up',
+  [ANDROID_KEY.DPAD_DOWN]: 'down',
+  [ANDROID_KEY.DPAD_LEFT]: 'left',
+  [ANDROID_KEY.DPAD_RIGHT]: 'right',
+  [ANDROID_KEY.MOVE_HOME]: 'home',
+  [ANDROID_KEY.MOVE_END]: 'end',
+  [ANDROID_KEY.PAGE_UP]: 'pageup',
+  [ANDROID_KEY.PAGE_DOWN]: 'pagedown',
+};
+
+/** Translate an Android keycode + metaState from MirrorInput into an ESP32 HID `key` command. */
+export function androidKeyToEsp32Command(keyCode: number, metaState = 0): string | null {
+  let name: string | undefined = ANDROID_TO_ESP32_KEY[keyCode];
+  if (!name) {
+    if (keyCode >= 29 && keyCode <= 54) name = String.fromCharCode(97 + (keyCode - 29));
+    else if (keyCode >= 7 && keyCode <= 16) name = String(keyCode - 7);
+  }
+  if (!name) return null;
+  const parts: string[] = [];
+  if (metaState & 0x1000) parts.push('cmd');
+  if (metaState & 0x2) parts.push('alt');
+  if (metaState & 0x1) parts.push('shift');
+  parts.push(name);
+  return `key ${parts.join('+')}`;
+}
 
 /** Matches `ScrcpyVideoCodecId.H264` (`"h264"` big-endian). */
 export const H264_CODEC_ID = 0x68_32_36_34;
@@ -344,6 +377,13 @@ export class Esp32HidClient {
       const chunk = ascii.slice(i, i + TYPE_CHUNK_SIZE);
       if (chunk) await this.sendCommand(`type ${chunk}`);
     }
+  }
+
+  async pressAndroidKey(keyCode: number, metaState = 0): Promise<boolean> {
+    const cmd = androidKeyToEsp32Command(keyCode, metaState);
+    if (!cmd) return false;
+    await this.sendCommand(cmd);
+    return true;
   }
 
   async reset(): Promise<void> {

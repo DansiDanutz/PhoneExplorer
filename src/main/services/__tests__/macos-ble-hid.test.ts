@@ -3,7 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  ANDROID_KEY,
+} from '../../../shared/mirror-keys';
+import {
   MacosBleHidService,
+  androidKeyToHidUsage,
   asciiToHidUsage,
   buildConsumerHomeReport,
   buildKeyboardHidReport,
@@ -28,6 +32,14 @@ describe('macOS BLE HID report encoders', () => {
     expect(asciiToHidUsage('0')).toEqual({ usage: 0x27, shift: false });
     expect(asciiToHidUsage('!')).toEqual({ usage: 0x1e, shift: true });
     expect(asciiToHidUsage('\n')).toEqual({ usage: 0x28, shift: false });
+  });
+
+  it('maps Android named keys (Backspace, Enter, Tab, Arrows, Cmd+C) to USB HID keyboard reports', () => {
+    expect(androidKeyToHidUsage(ANDROID_KEY.DEL, 0)).toEqual({ usage: 0x2a, modifiers: 0 });
+    expect(androidKeyToHidUsage(ANDROID_KEY.ENTER, 0)).toEqual({ usage: 0x28, modifiers: 0 });
+    expect(androidKeyToHidUsage(ANDROID_KEY.TAB, 0)).toEqual({ usage: 0x2b, modifiers: 0 });
+    expect(androidKeyToHidUsage(ANDROID_KEY.DPAD_LEFT, 0)).toEqual({ usage: 0x50, modifiers: 0 });
+    expect(androidKeyToHidUsage(31, 0x1000)).toEqual({ usage: 0x06, modifiers: 0x08 }); // Cmd+C -> GUI+C
   });
 });
 

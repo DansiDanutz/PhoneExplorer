@@ -1,12 +1,13 @@
 import net from 'node:net';
 import { describe, expect, it } from 'vitest';
-import type { MirrorVideoPacket } from '../../../shared/mirror-keys';
+import { ANDROID_KEY, type MirrorVideoPacket } from '../../../shared/mirror-keys';
 import {
   AnnexBNalSplitter,
   ESP32_MAX_ABS,
   Esp32HidClient,
   Esp32VideoStream,
   H264_CODEC_ID,
+  androidKeyToEsp32Command,
 } from '../esp32-ios';
 
 describe('AnnexBNalSplitter', () => {
@@ -65,11 +66,17 @@ describe('Esp32HidClient & Esp32VideoStream', () => {
       expect(await client.ping()).toBe(true);
       await client.tap(0.5, 0.25);
       await client.press('home');
+      await client.pressAndroidKey(ANDROID_KEY.DEL);
+      await client.pressAndroidKey(ANDROID_KEY.ENTER, 0x1000);
       await client.typeText('Hello world from PhoneExplorer v0.4.0 Next Level!');
 
       expect(received).toContain(`abs ${Math.round(0.5 * ESP32_MAX_ABS)} ${Math.round(0.25 * ESP32_MAX_ABS)}`);
       expect(received).toContain('click');
       expect(received).toContain('homescreen');
+      expect(received).toContain('key backspace');
+      expect(received).toContain('key cmd+enter');
+      expect(androidKeyToEsp32Command(ANDROID_KEY.TAB)).toBe('key tab');
+      expect(androidKeyToEsp32Command(ANDROID_KEY.DPAD_DOWN)).toBe('key down');
       const typeLines = received.filter((line) => line.startsWith('type '));
       expect(typeLines.length).toBeGreaterThanOrEqual(2);
 
