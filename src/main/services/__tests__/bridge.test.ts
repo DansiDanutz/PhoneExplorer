@@ -194,7 +194,8 @@ describe('MCP bridge', () => {
     let valid = true;
     const blocked = new Promise<void>(resolve => { release = resolve; });
     const tap = vi.fn(() => blocked);
-    const devices = { ...manager, tap, verifyRemoteToken: () => valid,
+    const verifyRemoteToken = vi.fn((token: string) => token === 'remote-test' && valid);
+    const devices = { ...manager, tap, verifyRemoteToken,
       remoteDisable: async () => { valid = false; return { enabled: false }; },
     } as unknown as DeviceManager;
     handle = await startMcpBridge({ manager: devices });
@@ -202,10 +203,13 @@ describe('MCP bridge', () => {
     await vi.waitFor(() => expect(tap).toHaveBeenCalledOnce());
     const queued = post('/v1/tap', { x: 0.1, y: 0.2 }, 'remote-test');
     try {
+      await vi.waitFor(() => expect(verifyRemoteToken).toHaveReturnedWith(true));
       expect((await post('/v1/remote/disable', {})).status).toBe(200);
     } finally { release(); }
     await first;
     expect((await queued).status).toBe(401);
+    expect(verifyRemoteToken).toHaveBeenCalledTimes(2);
+    expect(verifyRemoteToken).toHaveLastReturnedWith(false);
     expect(tap).toHaveBeenCalledOnce();
   });
 

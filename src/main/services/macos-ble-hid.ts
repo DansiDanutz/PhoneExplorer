@@ -429,11 +429,10 @@ export class MacosBleHidService {
   private async releaseReport(report: 1 | 2 | 3, data: Buffer): Promise<void> {
     try {
       await this.sendHid(report, data);
-    } catch (error) {
+    } catch {
       // CoreBluetooth may temporarily reject updates while its transmit queue is full.
       await sleep(40);
-      await this.sendHid(report, data).catch(() => undefined);
-      throw error;
+      await this.sendHid(report, data);
     }
   }
 

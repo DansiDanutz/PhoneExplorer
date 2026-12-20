@@ -64,6 +64,7 @@ describe('MacosBleHidService stdio lifecycle', () => {
 import readline from 'node:readline';
 import { appendFileSync } from 'node:fs';
 let rejected = false;
+let homeReleases = 0;
 const rl = readline.createInterface({ input: process.stdin });
 rl.on('line', (line) => {
   appendFileSync(${JSON.stringify(logPath)}, line + '\\n');
@@ -77,7 +78,8 @@ rl.on('line', (line) => {
     const data = Buffer.from(msg.data, 'base64');
     const reject = msg.report === 1 && (data[3] !== 0 || (!rejected && data[0] && data[1]));
     if (reject) rejected = true;
-    console.log(JSON.stringify({ event: 'ack', ticket: msg.ticket, ok: !reject }));
+    const failedHomeRelease = msg.report === 3 && data[0] === 0 && ++homeReleases !== 2;
+    console.log(JSON.stringify({ event: 'ack', ticket: msg.ticket, ok: !reject && !failedHomeRelease }));
   } else if (msg.op === 'stop') {
     console.log(JSON.stringify({ event: 'stopped' }));
     process.exit(0);
@@ -99,7 +101,9 @@ rl.on('line', (line) => {
     expect(st.subscribers).toBe(1);
 
     expect(svc.centralId).toBe('A');
+    // The first Home release succeeds on retry. Both attempts fail on the next press.
     await Promise.all([svc.press('home'), svc.typeText('Hi!')]);
+    await expect(svc.press('home')).rejects.toThrow(/rejected/);
     await expect(svc.swipe(0, 0, 0.5, 0.5, 120)).rejects.toThrow(/rejected/);
     const last = JSON.parse((await fs.readFile(logPath, 'utf8')).trim().split('\n').at(-1)!);
     expect([...Buffer.from(last.data, 'base64')]).toEqual([0, 0, 0, 0]);
@@ -113,7 +117,7 @@ rl.on('line', (line) => {
     expect(ops.some((entry) => entry.op === 'init')).toBe(true);
     expect(ops.some((entry) => entry.op === 'hid' && entry.report === 3)).toBe(true);
     expect(ops.some((entry) => entry.op === 'hid' && entry.report === 2)).toBe(true);
-    expect(ops.filter(op => op.op === 'hid').slice(0, 3).map(op => op.report)).toEqual([3, 3, 2]);
+    expect(ops.filter(op => op.op === 'hid').slice(0, 4).map(op => op.report)).toEqual([3, 3, 3, 2]);
     expect(ops.at(-1)?.op).toBe('stop');
   });
 
