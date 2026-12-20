@@ -175,4 +175,17 @@ describe('compareAuditReports & runParityAudit', () => {
       }),
     ).rejects.toThrow(/Missing online ios device/i);
   });
+
+  test('stops if the iPhone disappears before selection', async () => {
+    const android = makeDevice('android', 'android:one');
+    const ios = makeDevice('ios', 'ios:two');
+    let calls = 0;
+    const getState = () => ({ activeDeviceId: android.id, devices: [android, ios] }) as unknown as AppState;
+    const manager = { getState, selectDevice: async () => getState(), runAudit: async () => {
+      calls++;
+      return { report: makeReport(), loop: null, published: null };
+    } };
+    await expect(runParityAudit(manager, { spec: { name: 'test', appPackage: 'com.example', steps: [] } })).rejects.toThrow(/select/i);
+    expect(calls).toBe(1);
+  });
 });

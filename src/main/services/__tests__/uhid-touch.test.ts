@@ -75,14 +75,20 @@ describe('UhidTouchController', () => {
     };
   }
 
+  it('does not advertise UHID after an unacknowledged control write', async () => {
+    const controller = new UhidTouchController();
+    expect(await controller.init(makeWriter(), async () => false)).toBe(false);
+    expect(controller.ready).toBe(false);
+  });
+
   it('creates touch and key UHID devices and falls back cleanly on creation error', async () => {
     const failing = makeWriter(true);
     const controller = new UhidTouchController();
-    expect(await controller.init(failing)).toBe(false);
+    expect(await controller.init(failing, async () => true)).toBe(false);
     expect(controller.ready).toBe(false);
 
     const writer = makeWriter(false);
-    expect(await controller.init(writer)).toBe(true);
+    expect(await controller.init(writer, async () => true)).toBe(true);
     expect(controller.ready).toBe(true);
     expect(writer.created).toHaveLength(2);
   });
@@ -90,7 +96,7 @@ describe('UhidTouchController', () => {
   it('emits down/move/up transitions and drops stray move before down', async () => {
     const writer = makeWriter();
     const controller = new UhidTouchController();
-    await controller.init(writer);
+    await controller.init(writer, async () => true);
 
     await controller.sendPointer('move', 0.2, 0.2);
     expect(writer.inputs).toHaveLength(0);
@@ -108,7 +114,7 @@ describe('UhidTouchController', () => {
   it('performs smooth swipes, taps, nav presses, and destroys devices on teardown', async () => {
     const writer = makeWriter();
     const controller = new UhidTouchController();
-    await controller.init(writer);
+    await controller.init(writer, async () => true);
 
     await controller.tap(0.5, 0.5, 12);
     expect(writer.inputs[0].data[1]).toBe(0x03);

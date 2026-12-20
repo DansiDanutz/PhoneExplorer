@@ -1,5 +1,5 @@
 import type { KeyAction, OcrBox, PhoneUiNode, SafetyMode } from '../../../shared/types';
-import { ActionSafetyGuard } from '../safety-guard';
+import { ActionSafetyGuard, classifyActionRisk } from '../safety-guard';
 import { DEFAULT_MAX_SWIPES, DEFAULT_TIMEOUT_MS, type Direction, type FlowStep, type Point } from './flow';
 import {
   buildSnapshot,
@@ -176,7 +176,8 @@ export class PhoneAutomation {
     let sparse = true;
     try {
       const nodes = await this.driver.dumpUi();
-      const hit = findInSnapshot(buildSnapshot(nodes, { includeAll: true, limit: MATCH_LIMIT }), selector);
+      const current = buildSnapshot(nodes, { includeAll: true, limit: MATCH_LIMIT });
+      const hit = findInSnapshot(current, selector);
       if (hit) return { label: hit.label, center: hit.center, source: 'ui' };
       sparse = buildSnapshot(nodes).length < SPARSE_TREE;
     } catch (error) {
@@ -219,19 +220,21 @@ export class PhoneAutomation {
     }
   }
 
-  private screenSignature(target: Located): string {
-    if (this.lastSnapshot.length > 0) {
-      return this.lastSnapshot
-        .slice(0, 20)
-        .map((entry) => `${entry.label}@${entry.center.x.toFixed(2)},${entry.center.y.toFixed(2)}`)
-        .join('|');
-    }
-    return `${target.label}@${target.center.x.toFixed(2)},${target.center.y.toFixed(2)}`;
+  private async screenSignature(target: Located): Promise<string> {
+    // Ref lifetimes and selector type must not change the duplicate-submission key.
+    const entries = target.source === 'ocr' || (target.source === 'snapshot' &&
+      this.lastSnapshot.some(entry => entry.role === 'OcrText'))
+      ? (await this.driver.ocrScreen()).map(box => ({ label: box.text, center: box.center }))
+      : buildSnapshot(await this.driver.dumpUi(), { includeAll: true, limit: 20 });
+    return entries.slice(0, 20)
+      .map(entry => `${entry.label}@${entry.center.x.toFixed(2)},${entry.center.y.toFixed(2)}`)
+      .join('|') || `${target.label}@${target.center.x.toFixed(2)},${target.center.y.toFixed(2)}`;
   }
 
   async tapOn(selector: Selector, safety?: ActionSafetyOptions): Promise<Located> {
     const target = await this.requireElement(selector);
-    const fingerprint = this.screenSignature(target);
+    const fingerprint = classifyActionRisk(target.label, safety?.goal ?? selector.text ?? target.label) === 'irreversible_submit'
+      ? await this.screenSignature(target) : '';
     const decision = this.safetyGuard.evaluate({
       label: target.label,
       goal: safety?.goal ?? selector.text ?? target.label,
@@ -255,7 +258,8 @@ export class PhoneAutomation {
 
   async longPressOn(selector: Selector, safety?: ActionSafetyOptions): Promise<Located> {
     const target = await this.requireElement(selector);
-    const fingerprint = this.screenSignature(target);
+    const fingerprint = classifyActionRisk(target.label, safety?.goal ?? selector.text ?? target.label) === 'irreversible_submit'
+      ? await this.screenSignature(target) : '';
     const decision = this.safetyGuard.evaluate({
       label: target.label,
       goal: safety?.goal ?? selector.text ?? target.label,

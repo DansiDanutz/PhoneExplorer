@@ -1,5 +1,6 @@
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import type { AirPlayStatus } from '../../shared/types';
 import { AnnexBNalSplitter, H264_CODEC_ID } from './esp32-ios';
@@ -25,15 +26,11 @@ export interface AirPlayStartOptions {
   args?: string[];
 }
 
-/**
- * Clean-room subprocess adapter for an external, user-installed AirPlay H.264
- * receiver (e.g., `uxplay` over stdout pipe). PhoneExplorer never links or
- * bundles GPL AirPlay receiver code; it only consumes Annex-B H.264 frames over
- * standard output.
- */
+/** UxPlay runs out of process. Only encoded Annex-B video enters the decoder. */
 export class AirPlayReceiver {
   private child: ChildProcessWithoutNullStreams | null = null;
-  private splitter = new AnnexBNalSplitter();
+  private reader: ChildProcessWithoutNullStreams | null = null;
+  private directory?: string;
   private receiverName = 'PhoneExplorer';
   private token = 0;
 
@@ -47,9 +44,9 @@ export class AirPlayReceiver {
   }
 
   resolveBinary(overridePath?: string): string | null {
+    const configured = overridePath?.trim() || this.getCustomPath().trim();
+    if (configured) return existsSync(configured) ? configured : null;
     const candidates = [
-      overridePath?.trim(),
-      this.getCustomPath().trim(),
       process.env.PHONEEXPLORER_AIRPLAY_BIN?.trim(),
       ...CANDIDATE_BINS,
     ].filter((value): value is string => Boolean(value));
@@ -76,7 +73,7 @@ export class AirPlayReceiver {
   }
 
   async start(options: AirPlayStartOptions = {}): Promise<void> {
-    await this.stop();
+    this.cleanup();
     const bin = this.resolveBinary(options.customPath);
     if (!bin) {
       throw new Error(
@@ -85,52 +82,72 @@ export class AirPlayReceiver {
     }
     const token = ++this.token;
     this.receiverName = options.receiverName?.trim() || 'PhoneExplorer';
-    this.splitter = new AnnexBNalSplitter();
-    const args = options.args ?? ['-n', this.receiverName, '-vs', 'fdsink'];
-
+    const splitter = new AnnexBNalSplitter();
     this.sink.onStatus('starting');
-    const child = spawn(bin, args, { stdio: ['pipe', 'pipe', 'pipe'] });
-    this.child = child;
-    this.sink.onStatus('live', undefined, H264_CODEC_ID);
-    this.sink.onLog(`AirPlay receiver listening as "${this.receiverName}" (${bin})`);
-
-    child.stdout.on('data', (chunk: Buffer) => {
+    const fail = (error: Error) => {
       if (token !== this.token) return;
-      for (const packet of this.splitter.push(chunk)) {
-        this.sink.onVideo(packet);
-      }
-    });
-
-    child.stderr.on('data', (chunk: Buffer) => {
-      const text = chunk.toString('utf8').trim();
-      if (text) this.sink.onLog(`[airplay] ${text}`);
-    });
-
-    child.once('error', (error) => {
-      if (token !== this.token) return;
-      this.child = null;
+      this.cleanup();
       this.sink.onStatus('error', error.message);
-    });
-
-    child.once('exit', () => {
-      if (token !== this.token) return;
-      for (const packet of this.splitter.end()) {
-        this.sink.onVideo(packet);
+    };
+    const launch = async (command: string, args: string[], reader: boolean) => {
+      const proc = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'] });
+      if (reader) this.reader = proc;
+      else this.child = proc;
+      proc.stderr.on('data', (data) => this.sink.onLog(`[airplay] ${String(data).trim()}`));
+      proc.on('error', fail);
+      await new Promise<void>((resolve, reject) => {
+        proc.once('error', reject);
+        proc.once('spawn', () => { proc.off('error', reject); resolve(); });
+      });
+      if (token !== this.token) throw new Error('AirPlay receiver startup cancelled.');
+      return proc;
+    };
+    try {
+      let args = options.args;
+      if (!args) {
+        // -vs selects the decoded sink. -vdmp appends .h264 to its output basename.
+        this.directory = mkdtempSync(join(tmpdir(), 'phoneexplorer-airplay-'));
+        const base = join(this.directory, 'video');
+        const fifo = base + '.h264';
+        execFileSync('mkfifo', [fifo]);
+        const reader = await launch('/bin/cat', [fifo], true);
+        reader.once('close', () => fail(new Error('AirPlay video pipe closed.')));
+        args = ['-n', this.receiverName, '-vs', 'fakesink', '-vdmp', base];
       }
-      if (this.child === child) {
-        this.child = null;
+      const child = await launch(bin, args, false);
+      const stream = (this.reader ?? child).stdout;
+      if (this.reader) child.stdout.resume();
+      stream.on('data', (chunk: Buffer) => {
+        if (token !== this.token) return;
+        for (const packet of splitter.push(chunk)) this.sink.onVideo(packet);
+      });
+      child.once('close', (code) => {
+        if (token !== this.token) return;
+        if (code) return fail(new Error(`AirPlay receiver exited with status ${code}.`));
+        for (const packet of splitter.end()) this.sink.onVideo(packet);
+        this.cleanup();
         this.sink.onStatus('stopped', 'AirPlay receiver exited.');
-      }
-    });
+      });
+      this.sink.onStatus('live', undefined, H264_CODEC_ID);
+      this.sink.onLog(`AirPlay receiver listening as "${this.receiverName}" (${bin})`);
+    } catch (error) {
+      fail(error instanceof Error ? error : new Error(String(error)));
+      throw error;
+    }
+  }
+
+  private cleanup(): void {
+    this.token += 1;
+    this.child?.kill('SIGTERM');
+    this.reader?.kill('SIGTERM');
+    this.child = this.reader = null;
+    if (this.directory) rmSync(this.directory, { recursive: true, force: true });
+    this.directory = undefined;
   }
 
   async stop(): Promise<void> {
-    this.token += 1;
-    const child = this.child;
-    this.child = null;
-    if (child) {
-      if (!child.killed) child.kill('SIGTERM');
-      this.sink.onStatus('stopped');
-    }
+    const running = Boolean(this.child || this.reader);
+    this.cleanup();
+    if (running) this.sink.onStatus('stopped');
   }
 }

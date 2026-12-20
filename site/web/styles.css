@@ -368,4 +368,3 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.9em;
 @media (max-width: 900px) {
   .next-grid { grid-template-columns: 1fr; }
 }
-

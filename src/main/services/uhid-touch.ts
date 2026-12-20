@@ -107,7 +107,7 @@ export class UhidTouchController {
     return this.isReady && this.writer !== null;
   }
 
-  async init(writer: UhidWriter): Promise<boolean> {
+  async init(writer: UhidWriter, registered: () => Promise<boolean>): Promise<boolean> {
     await this.destroy();
     try {
       await writer.uHidCreate({
@@ -124,6 +124,8 @@ export class UhidTouchController {
         name: 'PhoneExplorer Keys',
         data: UHID_KEYS_DESCRIPTOR,
       });
+      // The control channel only acknowledges a write. Wait for Android's input registry.
+      if (!(await registered())) throw new Error('Android did not register the UHID devices.');
       this.writer = writer;
       this.isReady = true;
       this.isDown = false;

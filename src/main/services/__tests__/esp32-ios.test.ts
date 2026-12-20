@@ -71,6 +71,8 @@ describe('Esp32HidClient & Esp32VideoStream', () => {
       await client.typeText('Hello world from PhoneExplorer v0.4.0 Next Level!');
 
       expect(received).toContain(`abs ${Math.round(0.5 * ESP32_MAX_ABS)} ${Math.round(0.25 * ESP32_MAX_ABS)}`);
+      await client.typeText('a\r\na\n\nb');
+      expect(received.slice(-6)).toEqual(['type a', 'key enter', 'type a', 'key enter', 'key enter', 'type b']);
       expect(received).toContain('click');
       expect(received).toContain('homescreen');
       expect(received).toContain('key backspace');

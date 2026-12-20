@@ -42,6 +42,7 @@ const api: PhoneAPI = {
   addEsp32Device: (config: Omit<Esp32DeviceConfig, 'id'> & { id?: string }) =>
     invoke('phone:esp32:add', config),
   removeEsp32Device: (id: string) => invoke('phone:esp32:remove', id),
+  bindBleHid: (deviceId: string, central: string) => invoke('phone:blehid:bind', deviceId, central),
   bleHidStatus: () => invoke('phone:blehid:status'),
   bleHidStart: (deviceName?: string) => invoke('phone:blehid:start', deviceName),
   bleHidStop: () => invoke('phone:blehid:stop'),

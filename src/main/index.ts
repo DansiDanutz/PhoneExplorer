@@ -314,6 +314,7 @@ function registerIpc(instance: DeviceManager): void {
     instance.addEsp32Device(config),
   );
   handle('phone:esp32:remove', (id: string) => instance.removeEsp32Device(id));
+  handle('phone:blehid:bind', (deviceId: string, central: string) => instance.bindBleHid(deviceId, central));
   handle('phone:blehid:status', () => instance.bleHidStatus());
   handle('phone:blehid:start', (deviceName?: string) => instance.bleHidStart(deviceName));
   handle('phone:blehid:stop', () => instance.bleHidStop());

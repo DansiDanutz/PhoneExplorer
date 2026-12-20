@@ -153,6 +153,14 @@ function isLoopbackUrl(url: string): boolean {
   return /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?(\/|$)/i.test(url.trim());
 }
 
+function validateRemoteEndpoint(url: string): void {
+  let parsed: URL;
+  try { parsed = new URL(url); } catch { throw new Error('Vision apiUrl must be a valid URL.'); }
+  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLoopbackUrl(url))) {
+    throw new Error('Vision apiUrl must use https:// (http:// is allowed only for loopback hosts).');
+  }
+}
+
 const SYSTEM_PROMPT = [
   'You are a mobile GUI element grounder.',
   'Given a phone screenshot and a user goal, locate the single UI control that best advances the goal.',
@@ -362,6 +370,10 @@ export class LocalVisionGrounder {
     if (!rawUrl) {
       throw new Error('OpenAI-compatible vision provider requires an apiUrl.');
     }
+    if (input.apiUrl && !input.apiKey && input.apiUrl.replace(/\/$/, '') !== (this.defaultApiUrl ?? '').replace(/\/$/, '')) {
+      throw new Error('A per-request apiUrl override requires a user-supplied apiKey.');
+    }
+    validateRemoteEndpoint(rawUrl);
     const apiKey = (input.apiKey ?? this.defaultApiKey ?? '').trim();
     if (!apiKey && !isLoopbackUrl(rawUrl)) {
       throw new Error('OpenAI-compatible cloud vision requires a user-supplied apiKey.');
@@ -370,6 +382,7 @@ export class LocalVisionGrounder {
     const endpoint = rawUrl.endsWith('/chat/completions') ? rawUrl : `${rawUrl}/chat/completions`;
 
     const response = await this.fetchImpl(endpoint, {
+      redirect: 'error',
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -443,8 +456,13 @@ export class LocalVisionGrounder {
       );
     }
     const endpoint = (input.apiUrl ?? this.defaultApiUrl ?? DEFAULT_MANINA_LOCATE_URL).trim();
+    if (input.apiUrl && !input.apiKey && input.apiUrl.replace(/\/$/, '') !== (this.defaultApiUrl ?? DEFAULT_MANINA_LOCATE_URL).replace(/\/$/, '')) {
+      throw new Error('A per-request apiUrl override requires a user-supplied apiKey.');
+    }
+    validateRemoteEndpoint(endpoint);
 
     const response = await this.fetchImpl(endpoint, {
+      redirect: 'error',
       method: 'POST',
       headers: {
         'content-type': 'application/json',

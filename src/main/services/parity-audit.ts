@@ -183,14 +183,22 @@ export async function runParityAudit(
   const previousActiveId = initialState.activeDeviceId;
   const saveToLibrary = request.saveToLibrary ?? true;
 
+  async function selectOnline(target: DeviceInfo): Promise<void> {
+    const state = await manager.selectDevice(target.id);
+    if (state.activeDeviceId !== target.id || !state.devices.some(d =>
+      d.id === target.id && d.platform === target.platform && d.status === 'online')) {
+      throw new Error(`Could not select the online ${target.platform} device for the parity audit.`);
+    }
+  }
+
   try {
-    await manager.selectDevice(androidDevice.id);
+    await selectOnline(androidDevice);
     const androidRes = await manager.runAudit(request.spec, {
       skipBackend: request.skipBackend,
       saveToLibrary,
     });
 
-    await manager.selectDevice(iosDevice.id);
+    await selectOnline(iosDevice);
     const iosRes = await manager.runAudit(request.iosSpec ?? request.spec, {
       skipBackend: true,
       saveToLibrary,

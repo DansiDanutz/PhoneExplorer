@@ -628,6 +628,7 @@ export async function runAuditSpec(spec: AuditSpec, runtime: AuditRuntime): Prom
               );
             }
             let tapped = false;
+            let probedCdp = false;
             const deadline = Date.now() + (step.timeoutMs ?? 6_000);
             while (Date.now() <= deadline && !tapped) {
               if (runtime.dumpXml) {
@@ -640,9 +641,18 @@ export async function runAuditSpec(spec: AuditSpec, runtime: AuditRuntime): Prom
                   break;
                 }
               }
-              const activeCdp = currentCdp();
-              if (activeCdp || runtime.attachCdp) {
-                const session = activeCdp ?? (await ensureCdp());
+              // A native app may expose an attach hook without a DevTools socket.
+              // Only required CDP failures count against the audit score.
+              if (!currentCdp() && runtime.attachCdp && !probedCdp) {
+                probedCdp = true;
+                if (runtime.ocrScreen) {
+                  cdpSession = await runtime.attachCdp(spec.cdpUrlFilter, spec.cdpSocket).catch(() => null);
+                } else {
+                  await ensureCdp();
+                }
+              }
+              const session = currentCdp();
+              if (session) {
                 const domHit = await session.evaluate<{ clicked: boolean; label: string }>(
                   `(() => {
                     const needle = ${JSON.stringify(step.text.trim().toLowerCase())};

@@ -16,9 +16,11 @@ PhoneExplorer v0.4.0 upgrades real iPhone support beyond slow USB `idevicescreen
 
 Relative mouse HID deltas scale exponentially under iOS pointer acceleration. `src/main/services/ios-pointer.ts` provides a pure-TypeScript linear calibration model (`IosPointerCalibrator`) that maps normalized `[0..1]` taps/swipes using home-corner reset + step-clamped deltas without needing fixed phone screen coordinates.
 
+After pairing, select the connected iPhone in PhoneExplorer. In Settings, choose **Link paired BLE input to** and verify the phone name. Only one Bluetooth subscriber can be linked at a time. Repeat this step after a disconnect.
+
 ## 3. Optional External AirPlay Screen Mirror
 
-To keep PhoneExplorer strictly **MIT** with zero GPL code linked or bundled, [`AirPlayReceiver`](../src/main/services/airplay-receiver.ts) probes for user-installed external receivers (`uxplay` or `rpiplay` in `PATH` or Settings override) and spawns them strictly as external subprocesses piping raw H.264 Annex-B video into WebCodecs.
+Install UxPlay on the Mac and allow PhoneExplorer to discover `uxplay` on PATH, or choose its path in Settings. [AirPlayReceiver](../src/main/services/airplay-receiver.ts) reads the encoded H.264 stream from UxPlay’s `-vdmp` output through a private named pipe. UxPlay runs separately and is distributed independently.
 
 ## 4. Cross-Platform Parity Audits (`phone_audit_parity`)
 

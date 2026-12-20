@@ -107,7 +107,7 @@ is always a user action. No phone? A complete interactive demo phone runs locall
 | Capability | Android | iPhone |
 | --- | --- | --- |
 | Device discovery | `adb devices`, USB + Wi-Fi | `libimobiledevice`, `idb`, or ESP32-S3 (`7202`) |
-| Live mirror | scrcpy H.264 + WebCodecs (~60 fps, zero-copy agent snapshot) | ESP32-S3 AirPlay H.264 (`7201`) or external `uxplay`/`rpiplay` + WebCodecs |
+| Live mirror | scrcpy H.264 + WebCodecs (~60 fps, zero-copy agent snapshot) | ESP32-S3 AirPlay H.264 (`7201`) or external `uxplay` + WebCodecs |
 | Desktop mode | 1920×1080 virtual display with the desktop launcher | — |
 | Mac keyboard and clipboard | UHID keyboard, paste, copy back (scrcpy session) | ESP32-S3 HID or macOS CoreBluetooth BLE HID (`phoneexplorer-ble-hid`) |
 | Agent automation (MCP) | snapshot, OCR, Local Vision (`qwen3.5:4b`), safety guard, flows, parity audit | snapshot + OCR, Local Vision (`qwen3.5:4b`), safety guard, parity audit (`phone_audit_parity`) |
@@ -248,7 +248,7 @@ pipx install fb-idb
 Plug in the iPhone, unlock it, and tap **Trust This Computer**. Then press **Scan again**.
 
 - `libimobiledevice` handles USB discovery, screenshots and IPA install detection.
-- `idb` / Xcode `devicectl` adds app launching, `itms-apps://` deep links, and USB single touch.
+- Both `idb` and Xcode `devicectl` can launch apps. USB single touch and `itms-apps://` links require `idb`.
 - If no bridge is available, the store panel falls back to a **QR code** you can scan with the phone camera.
 
 App Store installs cannot be automated: the App Store's download confirmation is a user

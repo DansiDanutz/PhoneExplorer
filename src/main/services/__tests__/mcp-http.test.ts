@@ -55,4 +55,12 @@ describe('Streamable HTTP MCP handler (/mcp)', () => {
     });
     expect((callMissing.body as { result: { isError: boolean } }).result.isError).toBe(true);
   });
+
+  test.each([['phone_assert', { passed: false }], ['phone_run_flow', { report: { passed: false } }]])(
+    'marks a failed %s as a tool error', async (name, evidence) => {
+      const result = await handleHttpMcpMessage(async () => evidence, {
+        jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: {} },
+      });
+      expect(result.body).toMatchObject({ result: { isError: true } });
+    });
 });

@@ -372,10 +372,13 @@ export class Esp32HidClient {
   }
 
   async typeText(text: string): Promise<void> {
-    const ascii = text.replace(/[^\x20-\x7E\n]/g, ' ');
-    for (let i = 0; i < ascii.length; i += TYPE_CHUNK_SIZE) {
-      const chunk = ascii.slice(i, i + TYPE_CHUNK_SIZE);
-      if (chunk) await this.sendCommand(`type ${chunk}`);
+    const ascii = text.replace(/\r\n?/g, '\n').replace(/[^\x20-\x7E\n]/g, ' ');
+    for (const [index, line] of ascii.split('\n').entries()) {
+      if (index > 0) await this.sendCommand('key enter');
+      for (let i = 0; i < line.length; i += TYPE_CHUNK_SIZE) {
+        const chunk = line.slice(i, i + TYPE_CHUNK_SIZE);
+        if (chunk) await this.sendCommand(`type ${chunk}`);
+      }
     }
   }
 
@@ -397,6 +400,8 @@ export class Esp32HidClient {
  */
 export class Esp32VideoStream {
   private socket: net.Socket | null = null;
+  private pendingSocket: net.Socket | null = null;
+  private pendingReject: ((error: Error) => void) | null = null;
   private splitter = new AnnexBNalSplitter();
   private token = 0;
 
@@ -417,6 +422,8 @@ export class Esp32VideoStream {
         host: config.host,
         port: config.videoPort || ESP32_DEFAULT_VIDEO_PORT,
       });
+      this.pendingSocket = socket;
+      this.pendingReject = reject;
       let connected = false;
       const timer = setTimeout(() => {
         if (!connected) {
@@ -433,11 +440,14 @@ export class Esp32VideoStream {
         if (token !== this.token) {
           clearTimeout(timer);
           socket.destroy();
+          reject(new Error('ESP32 video stream startup cancelled.'));
           return;
         }
         connected = true;
         clearTimeout(timer);
         this.socket = socket;
+        this.pendingSocket = null;
+        this.pendingReject = null;
         this.sink.onStatus('live', undefined, H264_CODEC_ID);
         this.sink.onLog(`ESP32 video stream live from ${config.host}:${config.videoPort}`);
         resolve();
@@ -461,6 +471,12 @@ export class Esp32VideoStream {
       socket.on('close', () => {
         clearTimeout(timer);
         if (token !== this.token) return;
+        if (!connected) {
+          this.pendingSocket = null;
+          this.pendingReject = null;
+          reject(new Error('ESP32 connection closed during startup.'));
+          return;
+        }
         const tail = this.splitter.end();
         for (const packet of tail) this.sink.onVideo(packet);
         if (this.socket === socket) {
@@ -473,6 +489,10 @@ export class Esp32VideoStream {
 
   async stop(): Promise<void> {
     this.token += 1;
+    this.pendingReject?.(new Error('ESP32 video stream startup cancelled.'));
+    this.pendingReject = null;
+    this.pendingSocket?.destroy();
+    this.pendingSocket = null;
     const socket = this.socket;
     this.socket = null;
     if (socket) {

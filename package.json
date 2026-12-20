@@ -15,6 +15,7 @@
     "test": "vitest run",
     "predist": "npm run build:macos-helper",
     "dist": "electron-vite build && electron-builder",
+    "predist:dir": "npm run build:macos-helper",
     "dist:dir": "electron-vite build && electron-builder --dir",
     "notarize:dmg": "bash scripts/notarize-dmg.sh",
     "shot": "electron-vite build && electron . --demo --screenshot .shots/app.png --screenshot-delay 1800",

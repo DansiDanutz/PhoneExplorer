@@ -139,6 +139,7 @@ export interface MacosBleHidOptions {
   helperPath?: string;
   helperArgs?: string[];
   onLog?: (line: string) => void;
+  onSubscriberChange?: (id: string | null) => void;
 }
 
 export class MacosBleHidService {
@@ -146,6 +147,22 @@ export class MacosBleHidService {
   private radioState = 'stopped';
   private advertising = false;
   private subscribers = 0;
+  private central: string | null = null;
+  private operationCentral: string | null = null;
+  private operationQueue: Promise<void> = Promise.resolve();
+  private enqueue<T>(operation: () => Promise<T>): Promise<T> {
+    const central = this.centralId;
+    const helper = this.child;
+    const run = this.operationQueue.then(async () => {
+      if (!central || central !== this.centralId || helper !== this.child) {
+        throw new Error('BLE input target disconnected or changed.');
+      }
+      this.operationCentral = central;
+      try { return await operation(); } finally { this.operationCentral = null; }
+    });
+    this.operationQueue = run.then(() => undefined, () => undefined);
+    return run;
+  }
   private ticketSeq = 0;
   private lastError: string | undefined;
   private readyWaiter: { resolve: () => void; timer: NodeJS.Timeout } | null = null;
@@ -182,6 +199,7 @@ export class MacosBleHidService {
   get ready(): boolean {
     return this.child !== null && this.subscribers > 0;
   }
+  get centralId(): string | null { return this.subscribers === 1 ? this.central : null; }
 
   status(): BleHidStatus {
     const bin = this.resolveHelperPath();
@@ -215,17 +233,24 @@ export class MacosBleHidService {
     this.subscribers = 0;
 
     const rl = readline.createInterface({ input: child.stdout });
-    rl.on('line', (line) => this.handleLine(line));
+    rl.on('line', (line) => { if (this.child === child) this.handleLine(line); });
     child.stderr.on('data', (chunk) => {
       const text = String(chunk).trim();
       if (text) this.options.onLog?.(`[ble-hid] ${text}`);
     });
+    const failed = (error: Error) => {
+      if (this.child === child) this.handleProcessFailure(error);
+    };
+    child.stdin.on('error', failed);
+    child.once('error', failed);
     child.once('exit', (code) => {
       rl.close();
       if (this.child === child) {
         this.child = null;
         this.advertising = false;
         this.subscribers = 0;
+        this.central = null;
+        this.options.onSubscriberChange?.(null);
         this.radioState = code && code !== 0 ? `exited:${code}` : 'stopped';
         this.resolveReadyWaiter();
         this.rejectPending(new Error('BLE HID helper exited.'));
@@ -243,6 +268,7 @@ export class MacosBleHidService {
     this.writeOp({ op: 'init', name: deviceName });
     this.writeOp({ op: 'accept', on: true });
     await readyPromise;
+    if (this.child !== child) throw new Error(this.lastError ?? 'BLE helper exited during startup.');
     return this.status();
   }
 
@@ -254,6 +280,8 @@ export class MacosBleHidService {
     this.child = null;
     this.advertising = false;
     this.subscribers = 0;
+    this.central = null;
+    this.options.onSubscriberChange?.(null);
     this.radioState = 'stopped';
     this.rejectPending(new Error('BLE HID stopped.'));
     await sleep(40);
@@ -280,7 +308,22 @@ export class MacosBleHidService {
     if (!this.child || !this.child.stdin.writable) {
       throw new Error('BLE HID helper is not running.');
     }
-    this.child.stdin.write(`${JSON.stringify(payload)}\n`);
+    try { this.child.stdin.write(`${JSON.stringify(payload)}\n`); }
+    catch (error) { this.handleProcessFailure(error instanceof Error ? error : new Error(String(error))); }
+  }
+
+  private handleProcessFailure(error: Error): void {
+    this.lastError = error.message;
+    const child = this.child;
+    this.child = null;
+    this.subscribers = 0;
+    this.central = null;
+    this.advertising = false;
+    this.radioState = 'stopped';
+    this.options.onSubscriberChange?.(null);
+    if (child?.pid && !child.killed) child.kill('SIGTERM');
+    this.resolveReadyWaiter();
+    this.rejectPending(error);
   }
 
   private handleLine(raw: string): void {
@@ -299,7 +342,10 @@ export class MacosBleHidService {
     } else if (event === 'advertising') {
       this.advertising = Boolean(msg.active);
     } else if (event === 'ready') {
+      const previous = this.centralId;
       if (typeof msg.subscribers === 'number') this.subscribers = msg.subscribers;
+      this.central = this.subscribers === 1 && typeof msg.central === 'string' && msg.central ? msg.central : null;
+      if (previous !== this.centralId) this.options.onSubscriberChange?.(this.centralId);
       if (typeof msg.radio === 'string') this.radioState = msg.radio;
       if (typeof msg.advertising === 'boolean') this.advertising = msg.advertising;
       this.resolveReadyWaiter();
@@ -312,37 +358,50 @@ export class MacosBleHidService {
       if (entry) {
         this.pendingAcks.delete(msg.ticket);
         clearTimeout(entry.timer);
-        entry.resolve(Boolean(msg.ok));
+        if (msg.ok === true) entry.resolve(true);
+        else entry.reject(new Error('BLE HID report was rejected by the helper.'));
       }
     }
   }
 
-  async sendHid(report: 1 | 2 | 3, data: Buffer, timeoutMs = 2_000): Promise<boolean> {
+  private async sendHid(report: 1 | 2 | 3, data: Buffer, timeoutMs = 2_000): Promise<boolean> {
     if (!this.child) throw new Error('BLE HID helper is not running.');
+    if (!this.operationCentral || this.operationCentral !== this.centralId) {
+      throw new Error('BLE input target changed during operation.');
+    }
     const ticket = ++this.ticketSeq;
-    return await new Promise<boolean>((resolve, reject) => {
+    const ok = await new Promise<boolean>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pendingAcks.delete(ticket);
         reject(new Error(`BLE HID report ${report} timed out.`));
       }, timeoutMs);
       this.pendingAcks.set(ticket, { resolve, reject, timer });
-      this.writeOp({
+      try { this.writeOp({
         op: 'hid',
+        central: this.operationCentral,
         ticket,
         report,
         data: data.toString('base64'),
-      });
+      }); } catch (error) { clearTimeout(timer); this.pendingAcks.delete(ticket); reject(error); }
+    });
+    return ok;
+  }
+
+  async scroll(dy: number): Promise<void> {
+    return this.enqueue(async () => {
+      await this.sendHid(1, buildMouseHidReport(0, 0, 0, Math.round(dy) || Math.sign(dy)));
     });
   }
 
-  async homeCursor(): Promise<void> {
+  private async homeCursor(): Promise<void> {
     for (let i = 0; i < 12; i += 1) {
       await this.sendHid(1, buildMouseHidReport(0, -120, -120, 0));
       await sleep(8);
     }
   }
 
-  async moveTo(nx: number, ny: number): Promise<void> {
+  async moveTo(nx: number, ny: number): Promise<void> { return this.enqueue(() => this.moveToInternal(nx, ny)); }
+  private async moveToInternal(nx: number, ny: number): Promise<void> {
     await this.homeCursor();
     const x = clamp01(nx);
     const y = clamp01(ny);
@@ -360,26 +419,29 @@ export class MacosBleHidService {
     }
   }
 
-  async tap(nx: number, ny: number): Promise<void> {
-    await this.moveTo(nx, ny);
+  async tap(nx: number, ny: number): Promise<void> { return this.enqueue(() => this.tapInternal(nx, ny)); }
+  private async tapInternal(nx: number, ny: number): Promise<void> {
+    await this.moveToInternal(nx, ny);
     await this.sendHid(1, buildMouseHidReport(1, 0, 0, 0));
     await sleep(30);
     await this.sendHid(1, buildMouseHidReport(0, 0, 0, 0));
   }
 
-  async longPress(nx: number, ny: number, durationMs = 700): Promise<void> {
-    await this.moveTo(nx, ny);
+  async longPress(nx: number, ny: number, durationMs = 700): Promise<void> { return this.enqueue(() => this.longPressInternal(nx, ny, durationMs)); }
+  private async longPressInternal(nx: number, ny: number, durationMs = 700): Promise<void> {
+    await this.moveToInternal(nx, ny);
     await this.sendHid(1, buildMouseHidReport(1, 0, 0, 0));
     await sleep(Math.max(300, durationMs));
     await this.sendHid(1, buildMouseHidReport(0, 0, 0, 0));
   }
 
-  async swipe(x1: number, y1: number, x2: number, y2: number, durationMs = 320): Promise<void> {
+  async swipe(x1: number, y1: number, x2: number, y2: number, durationMs = 320): Promise<void> { return this.enqueue(() => this.swipeInternal(x1, y1, x2, y2, durationMs)); }
+  private async swipeInternal(x1: number, y1: number, x2: number, y2: number, durationMs = 320): Promise<void> {
     const sx = clamp01(x1);
     const sy = clamp01(y1);
     const ex = clamp01(x2);
     const ey = clamp01(y2);
-    await this.moveTo(sx, sy);
+    await this.moveToInternal(sx, sy);
     await this.sendHid(1, buildMouseHidReport(1, 0, 0, 0));
     const steps = Math.max(4, Math.min(16, Math.round(durationMs / 24)));
     const delay = Math.max(10, Math.round(durationMs / steps));
@@ -395,7 +457,8 @@ export class MacosBleHidService {
     await this.sendHid(1, buildMouseHidReport(0, 0, 0, 0));
   }
 
-  async press(key: KeyAction): Promise<void> {
+  async press(key: KeyAction): Promise<void> { return this.enqueue(() => this.pressInternal(key)); }
+  private async pressInternal(key: KeyAction): Promise<void> {
     if (key === 'home') {
       await this.sendHid(3, buildConsumerHomeReport(true));
       await sleep(24);
@@ -403,17 +466,18 @@ export class MacosBleHidService {
       return;
     }
     if (key === 'back') {
-      await this.swipe(0.015, 0.5, 0.42, 0.5, 220);
+      await this.swipeInternal(0.015, 0.5, 0.42, 0.5, 220);
       return;
     }
     if (key === 'recents') {
-      await this.swipe(0.5, 0.98, 0.5, 0.65, 380);
+      await this.swipeInternal(0.5, 0.98, 0.5, 0.65, 380);
       return;
     }
     throw new Error(`BLE HID does not support hardware key "${key}".`);
   }
 
-  async typeText(text: string): Promise<void> {
+  async typeText(text: string): Promise<void> { return this.enqueue(() => this.typeTextInternal(text)); }
+  private async typeTextInternal(text: string): Promise<void> {
     for (const ch of text) {
       const mapped = asciiToHidUsage(ch);
       if (!mapped) continue;
@@ -432,6 +496,6 @@ export class MacosBleHidService {
       action === 'down'
         ? buildKeyboardHidReport(mapped.modifiers, mapped.usage)
         : buildKeyboardHidReport(0, 0);
-    return await this.sendHid(2, report);
+    return this.enqueue(() => this.sendHid(2, report));
   }
 }

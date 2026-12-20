@@ -59,6 +59,7 @@ export function registerMirrorIpc({ manager, getWindow }: MirrorIpcOptions): Mir
   let activeBackend: ActiveBackend = 'none';
   let activeEsp32Hid: Esp32HidClient | null = null;
   let activeEsp32PointerMode: 'abs' | 'relative' = 'abs';
+  let activeEsp32Pointer: { x: number; y: number } | null = null;
   let airplayDownAt: { x: number; y: number; ts: number } | null = null;
   let liveReady = false;
 
@@ -140,11 +141,16 @@ export function registerMirrorIpc({ manager, getWindow }: MirrorIpcOptions): Mir
     () => manager.getState().settings.airplayReceiverPath,
   );
 
+  let inputGeneration = 0;
   const stopAllBackends = async (): Promise<void> => {
+    inputGeneration++;
+    activeBackend = 'none';
+    await inputQueue;
+    if (activeEsp32Hid && activeEsp32Pointer) await activeEsp32Hid.sendCommand('release').catch(() => undefined);
     activeDeviceId = null;
     activeDeviceSerial = null;
-    activeBackend = 'none';
     activeEsp32Hid = null;
+    activeEsp32Pointer = null;
     airplayDownAt = null;
     liveReady = false;
     clearPendingCaptures();
@@ -155,11 +161,12 @@ export function registerMirrorIpc({ manager, getWindow }: MirrorIpcOptions): Mir
     ]);
   };
 
-  const handleIosMirrorInput = async (input: MirrorInput): Promise<void> => {
+  const processIosMirrorInput = async (input: MirrorInput): Promise<void> => {
     if (activeBackend === 'esp32' && activeEsp32Hid) {
       if (input.type === 'pointer') {
         if (input.action === 'hover') return;
         if (input.action === 'down') {
+          activeEsp32Pointer = { x: input.x, y: input.y };
           await activeEsp32Hid.moveTo(input.x, input.y);
           await activeEsp32Hid.sendCommand('press');
           return;
@@ -169,9 +176,15 @@ export function registerMirrorIpc({ manager, getWindow }: MirrorIpcOptions): Mir
             const ax = Math.round(Math.max(0, Math.min(1, input.x)) * ESP32_MAX_ABS);
             const ay = Math.round(Math.max(0, Math.min(1, input.y)) * ESP32_MAX_ABS);
             await activeEsp32Hid.sendCommand(`abs ${ax} ${ay}`);
+          } else if (activeEsp32Pointer) {
+            const dx = Math.round((input.x - activeEsp32Pointer.x) * 320);
+            const dy = Math.round((input.y - activeEsp32Pointer.y) * 320);
+            activeEsp32Pointer = { x: input.x, y: input.y };
+            if (dx || dy) await activeEsp32Hid.sendCommand(`move ${dx} ${dy}`);
           }
           return;
         }
+        activeEsp32Pointer = null;
         await activeEsp32Hid.sendCommand('release');
         return;
       }
@@ -205,6 +218,8 @@ export function registerMirrorIpc({ manager, getWindow }: MirrorIpcOptions): Mir
       const ble = manager.getBleHidService();
       const ios = manager.getIosBridge();
       const serial = activeDeviceSerial;
+      const bleReady = manager.bleReadyFor(activeDeviceId);
+      const logical = manager.iosLogicalSize(activeDeviceId);
       if (input.type === 'pointer') {
         if (input.action === 'down') {
           airplayDownAt = { x: input.x, y: input.y, ts: Date.now() };
@@ -216,61 +231,79 @@ export function registerMirrorIpc({ manager, getWindow }: MirrorIpcOptions): Mir
           const dist = Math.hypot(input.x - start.x, input.y - start.y);
           const elapsed = Date.now() - start.ts;
           if (dist > 0.03) {
-            if (ble.ready) await ble.swipe(start.x, start.y, input.x, input.y, Math.max(180, elapsed));
+            if (bleReady) await ble.swipe(start.x, start.y, input.x, input.y, Math.max(180, elapsed));
             else if (serial && ios.canTap) {
               await ios.swipe(
                 serial,
-                start.x * input.videoWidth,
-                start.y * input.videoHeight,
-                input.x * input.videoWidth,
-                input.y * input.videoHeight,
+                start.x * logical.width, start.y * logical.height,
+                input.x * logical.width, input.y * logical.height,
                 Math.max(180, elapsed),
               );
             }
           } else if (elapsed > 500) {
-            if (ble.ready) await ble.longPress(input.x, input.y, elapsed);
+            if (bleReady) await ble.longPress(input.x, input.y, elapsed);
             else if (serial && ios.canTap) {
               await ios.swipe(
                 serial,
-                input.x * input.videoWidth,
-                input.y * input.videoHeight,
-                input.x * input.videoWidth,
-                input.y * input.videoHeight,
+                input.x * logical.width,
+                input.y * logical.height,
+                input.x * logical.width,
+                input.y * logical.height,
                 elapsed,
               );
             }
           } else {
-            if (ble.ready) await ble.tap(input.x, input.y);
+            if (bleReady) await ble.tap(input.x, input.y);
             else if (serial && ios.canTap) {
-              await ios.tap(serial, input.x * input.videoWidth, input.y * input.videoHeight);
+              await ios.tap(serial, input.x * logical.width, input.y * logical.height);
             }
           }
         }
         return;
       }
-      if (input.type === 'text' && ble.ready) {
+      if (input.type === 'scroll' && bleReady) {
+        await ble.scroll(-input.dy * 3);
+        return;
+      }
+      if (input.type === 'scroll' && serial && ios.canTap) {
+        const size = logical;
+        await ios.swipe(serial, size.width * 0.5, size.height * 0.5, size.width * 0.5, size.height * 0.5 - input.dy * 3, 180);
+        return;
+      }
+      if (input.type === 'text' && bleReady) {
         await ble.typeText(input.text);
         return;
       }
-      if (input.type === 'key' && ble.ready) {
+      if (input.type === 'key' && bleReady) {
         await ble.sendAndroidKey(input.keyCode, input.metaState, input.action);
         return;
       }
-      if (input.type === 'paste' && ble.ready) {
+      if (input.type === 'paste' && bleReady) {
         const clip = (await clipboard.readText()).slice(0, MAX_CLIPBOARD);
         if (clip) await ble.typeText(clip);
         return;
       }
       if (input.type === 'nav') {
-        if (ble.ready) {
+        if (bleReady) {
           await ble.press(input.key as KeyAction);
         } else if (serial && ios.canTap && input.key === 'home') {
-          await ios.swipe(serial, 200, 780, 200, 420, 220);
+          const size = logical;
+          await ios.swipe(serial, size.width * 0.5, size.height * 0.975, size.width * 0.5, size.height * 0.525, 220);
         } else if (serial && ios.canTap && input.key === 'back') {
-          await ios.swipe(serial, 6, 420, 180, 420, 200);
+          const size = logical;
+          await ios.swipe(serial, size.width * 0.015, size.height * 0.525, size.width * 0.45, size.height * 0.525, 200);
         }
       }
     }
+  };
+  let inputQueue: Promise<void> = Promise.resolve();
+  const handleIosMirrorInput = (input: MirrorInput): Promise<void> => {
+    const session = inputGeneration;
+    const next = inputQueue.then(() => {
+      if (session === inputGeneration) return processIosMirrorInput(input);
+    });
+    inputQueue = next.catch(() => undefined);
+    return next;
   };
 
   ipcMain.handle('phone:mirror:start', async (_event, mode: unknown) => {
@@ -432,8 +465,9 @@ export function registerMirrorIpc({ manager, getWindow }: MirrorIpcOptions): Mir
       if (activeBackend === 'esp32' && activeEsp32Hid) return activeEsp32Hid.tap(nx, ny);
       if (activeBackend === 'airplay') {
         const ble = manager.getBleHidService();
-        if (ble.ready) return ble.tap(nx, ny);
+        if (manager.bleReadyFor(activeDeviceId)) return ble.tap(nx, ny);
         if (activeDeviceSerial && manager.getIosBridge().canTap) {
+          const { width, height } = manager.iosLogicalSize(activeDeviceId);
           return manager.getIosBridge().tap(activeDeviceSerial, nx * width, ny * height);
         }
       }
@@ -444,8 +478,9 @@ export function registerMirrorIpc({ manager, getWindow }: MirrorIpcOptions): Mir
       if (activeBackend === 'esp32' && activeEsp32Hid) return activeEsp32Hid.longPress(nx, ny, durationMs);
       if (activeBackend === 'airplay') {
         const ble = manager.getBleHidService();
-        if (ble.ready) return ble.longPress(nx, ny, durationMs);
+        if (manager.bleReadyFor(activeDeviceId)) return ble.longPress(nx, ny, durationMs);
         if (activeDeviceSerial && manager.getIosBridge().canTap) {
+          const { width, height } = manager.iosLogicalSize(activeDeviceId);
           return manager
             .getIosBridge()
             .swipe(activeDeviceSerial, nx * width, ny * height, nx * width, ny * height, durationMs);
@@ -458,8 +493,9 @@ export function registerMirrorIpc({ manager, getWindow }: MirrorIpcOptions): Mir
       if (activeBackend === 'esp32' && activeEsp32Hid) return activeEsp32Hid.swipe(x1, y1, x2, y2, durationMs);
       if (activeBackend === 'airplay') {
         const ble = manager.getBleHidService();
-        if (ble.ready) return ble.swipe(x1, y1, x2, y2, durationMs);
+        if (manager.bleReadyFor(activeDeviceId)) return ble.swipe(x1, y1, x2, y2, durationMs);
         if (activeDeviceSerial && manager.getIosBridge().canTap) {
+          const { width, height } = manager.iosLogicalSize(activeDeviceId);
           return manager
             .getIosBridge()
             .swipe(activeDeviceSerial, x1 * width, y1 * height, x2 * width, y2 * height, durationMs);
@@ -483,7 +519,10 @@ export function registerMirrorIpc({ manager, getWindow }: MirrorIpcOptions): Mir
       if (activeBackend === 'esp32' && activeEsp32Hid) return activeEsp32Hid.press(key);
       if (activeBackend === 'airplay') {
         const ble = manager.getBleHidService();
-        if (ble.ready) return ble.press(key);
+        if (manager.bleReadyFor(activeDeviceId)) return ble.press(key);
+        if (activeDeviceSerial && manager.getIosBridge().canTap && (key === 'home' || key === 'back')) {
+          return handleIosMirrorInput({ type: 'nav', key });
+        }
       }
       throw new Error(`Mirror key "${key}" unavailable on active backend.`);
     },
@@ -492,7 +531,7 @@ export function registerMirrorIpc({ manager, getWindow }: MirrorIpcOptions): Mir
       if (activeBackend === 'esp32' && activeEsp32Hid) return activeEsp32Hid.typeText(text);
       if (activeBackend === 'airplay') {
         const ble = manager.getBleHidService();
-        if (ble.ready) return ble.typeText(text);
+        if (manager.bleReadyFor(activeDeviceId)) return ble.typeText(text);
       }
       throw new Error('Text typing is unavailable on the active mirror backend.');
     },
@@ -500,7 +539,7 @@ export function registerMirrorIpc({ manager, getWindow }: MirrorIpcOptions): Mir
       if (activeBackend === 'scrcpy') return scrcpy.activeInputEngine;
       if (activeBackend === 'esp32') return 'esp32';
       if (activeBackend === 'airplay') {
-        return manager.getBleHidService().ready ? 'ble-hid' : 'idb';
+        return manager.bleReadyFor(activeDeviceId) ? 'ble-hid' : 'idb';
       }
       return 'scrcpy';
     },

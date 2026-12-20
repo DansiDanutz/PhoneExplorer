@@ -109,7 +109,9 @@ export interface AutomationRoutes {
 }
 
 export function createAutomationRoutes(manager: DeviceManager): AutomationRoutes {
-  const automation = new PhoneAutomation(driverFor(manager));
+  const driver = driverFor(manager);
+  const automations = new Map<string, PhoneAutomation>();
+  let automation = new PhoneAutomation(driver);
   let queue: Promise<unknown> = Promise.resolve();
   let pending = 0;
 
@@ -118,8 +120,11 @@ export function createAutomationRoutes(manager: DeviceManager): AutomationRoutes
   const requireDevice = (): void => {
     // Refs hold coordinates from one phone's screen; never reuse them on another.
     const key = manager.activeDeviceKey();
+    if (!key) throw new BridgeRequestError('No phone is selected.', 409);
     if (key !== refsDevice) {
+      automation = automations.get(key) ?? new PhoneAutomation(driver);
       automation.invalidateRefs();
+      automations.set(key, automation);
       refsDevice = key;
     }
     const state = manager.getState();

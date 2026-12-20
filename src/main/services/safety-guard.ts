@@ -132,7 +132,7 @@ export class ActionSafetyGuard {
     }
 
     // 3. Money confirmation rule: in 'ask' and 'auto', money ALWAYS requires confirmMoney: true.
-    if (category === 'money' && mode !== 'always' && !confirmMoney) {
+    if (category === 'money' && !confirmMoney) {
       return {
         allowed: false,
         category,
@@ -206,7 +206,7 @@ export class ActionSafetyGuard {
       };
       return;
     }
-    if (input.category === 'irreversible_submit') {
+    if (input.category === 'irreversible_submit' || input.category === 'destructive') {
       this.lastIrreversible = {
         category: input.category,
         normalizedLabel: norm,

@@ -204,7 +204,7 @@ export class RemoteBridgeService {
     this.token = null;
     this.expiresAt = null;
     if (bin) {
-      await this.exec(bin, ['serve', `--https=${port}`, 'off'], 10_000).catch(() => undefined);
+      await this.exec(bin, ['serve', `--https=${port}`, 'off'], 10_000);
     }
     const probe = await this.probeTailscale();
     return this.buildStatus(probe);

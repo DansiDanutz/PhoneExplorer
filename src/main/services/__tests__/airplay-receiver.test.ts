@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MirrorVideoPacket } from '../../../shared/mirror-keys';
 import { AirPlayReceiver } from '../airplay-receiver';
 import { H264_CODEC_ID } from '../esp32-ios';
@@ -49,12 +49,40 @@ process.stdout.write(Buffer.concat([sps, pps, idr]));
       args: [emitter],
       receiverName: 'Studio AirPlay',
     });
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await vi.waitFor(() => expect(receiver.active).toBe(false));
 
     expect(statuses.some((s) => s.status === 'live' && s.codec === H264_CODEC_ID)).toBe(true);
     expect(packets.some((p) => p.type === 'configuration')).toBe(true);
     expect(packets.some((p) => p.type === 'data' && p.keyframe === true)).toBe(true);
     await receiver.stop();
     expect(receiver.active).toBe(false);
+  });
+
+  it('reads the UxPlay dump FIFO and cleans up after failed launches', async () => {
+    const dir = await fs.mkdtemp(join(tmpdir(), 'pe-uxplay-'));
+    tempDirs.push(dir);
+    const bin = join(dir, 'uxplay');
+    const packets: MirrorVideoPacket[] = [];
+    const receiver = new AirPlayReceiver({
+      onStatus: () => undefined, onVideo: packet => packets.push(packet), onLog: () => undefined,
+    }, () => bin);
+    await fs.writeFile(bin, `#!/bin/sh
+[ "$3" = "-vs" ] && [ "$4" = "fakesink" ] && [ "$5" = "-vdmp" ] && [ -p "$6.h264" ] || exit 2
+echo "$6" > "$0.base"
+exec 3>"$6.h264"
+printf '\\000\\000\\000\\001\\145\\210\\204\\000\\000\\000\\001\\141\\210\\204' >&3
+exec sleep 5
+`, { mode: 0o600 });
+    await expect(receiver.start()).rejects.toThrow();
+    expect(receiver.active).toBe(false);
+    await fs.chmod(bin, 0o700);
+    try {
+      await receiver.start();
+      await vi.waitFor(() => expect(packets.some(packet => packet.type === 'data')).toBe(true));
+    } finally {
+      await receiver.stop();
+    }
+    const base = (await fs.readFile(bin + '.base', 'utf8')).trim();
+    await expect(fs.stat(base + '.h264')).rejects.toMatchObject({ code: 'ENOENT' });
   });
 });

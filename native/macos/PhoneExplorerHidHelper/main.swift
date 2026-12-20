@@ -112,7 +112,7 @@ final class HidPeripheralController: NSObject, CBPeripheralManagerDelegate {
   private var deviceName = "PhoneExplorer"
   private var wantsAdvertising = false
   private var servicesAdded = false
-  private var subscribers = Set<UUID>()
+  private var subscriptions = [UUID: Set<ObjectIdentifier>]()
 
   private var mouseReportChar: CBMutableCharacteristic?
   private var keyboardReportChar: CBMutableCharacteristic?
@@ -143,13 +143,14 @@ final class HidPeripheralController: NSObject, CBPeripheralManagerDelegate {
       }
     case "hid":
       let ticket = (json["ticket"] as? NSNumber)?.intValue ?? 0
+      let expectedCentral = json["central"] as? String
       let reportId = (json["report"] as? NSNumber)?.intValue ?? 1
       guard let b64 = json["data"] as? String, let payload = Data(base64Encoded: b64) else {
         emitJson(["event": "ack", "ticket": ticket, "ok": false, "error": "Invalid base64 payload"])
         return
       }
       queue.async {
-        let ok = self.sendReport(reportId: reportId, data: payload)
+        let ok = expectedCentral == self.soleCentral && self.sendReport(reportId: reportId, data: payload)
         emitJson(["event": "ack", "ticket": ticket, "ok": ok])
       }
     case "state":
@@ -159,7 +160,8 @@ final class HidPeripheralController: NSObject, CBPeripheralManagerDelegate {
           "event": "ready",
           "radio": state,
           "advertising": self.peripheral?.isAdvertising ?? false,
-          "subscribers": self.subscribers.count,
+          "subscribers": self.subscriptions.count,
+          "central": self.soleCentral,
         ])
       }
     case "stop":
@@ -267,6 +269,10 @@ final class HidPeripheralController: NSObject, CBPeripheralManagerDelegate {
     }
   }
 
+  private var soleCentral: String {
+    subscriptions.count == 1 ? subscriptions.keys.first?.uuidString ?? "" : ""
+  }
+
   private func sendReport(reportId: Int, data: Data) -> Bool {
     guard let pm = peripheral, pm.state == .poweredOn else { return false }
     let char: CBMutableCharacteristic?
@@ -276,8 +282,9 @@ final class HidPeripheralController: NSObject, CBPeripheralManagerDelegate {
     case 3: char = consumerReportChar
     default: return false
     }
-    guard let target = char else { return false }
-    return pm.updateValue(data, for: target, onSubscribedCentrals: nil)
+    guard let target = char, subscriptions.count == 1,
+          let central = target.subscribedCentrals?.first(where: { $0.identifier.uuidString == soleCentral }) else { return false }
+    return pm.updateValue(data, for: target, onSubscribedCentrals: [central])
   }
 
   func peripheralManagerDidUpdateState(_ peripheral: CBPeripheralManager) {
@@ -285,6 +292,10 @@ final class HidPeripheralController: NSObject, CBPeripheralManagerDelegate {
     if peripheral.state == .poweredOn {
       setupServices(peripheral)
       syncAdvertising()
+    } else {
+      subscriptions.removeAll()
+      servicesAdded = false
+      emitJson(["event": "ready", "subscribers": 0, "central": ""])
     }
   }
 
@@ -297,13 +308,14 @@ final class HidPeripheralController: NSObject, CBPeripheralManagerDelegate {
   }
 
   func peripheralManager(_ peripheral: CBPeripheralManager, central: CBCentral, didSubscribeTo characteristic: CBCharacteristic) {
-    subscribers.insert(central.identifier)
-    emitJson(["event": "ready", "subscribers": subscribers.count, "central": central.identifier.uuidString])
+    subscriptions[central.identifier, default: []].insert(ObjectIdentifier(characteristic))
+    emitJson(["event": "ready", "subscribers": subscriptions.count, "central": soleCentral])
   }
 
   func peripheralManager(_ peripheral: CBPeripheralManager, central: CBCentral, didUnsubscribeFrom characteristic: CBCharacteristic) {
-    subscribers.remove(central.identifier)
-    emitJson(["event": "ready", "subscribers": subscribers.count])
+    subscriptions[central.identifier]?.remove(ObjectIdentifier(characteristic))
+    if subscriptions[central.identifier]?.isEmpty == true { subscriptions.removeValue(forKey: central.identifier) }
+    emitJson(["event": "ready", "subscribers": subscriptions.count, "central": soleCentral])
   }
 
   func peripheralManager(_ peripheral: CBPeripheralManager, didReceiveRead request: CBATTRequest) {

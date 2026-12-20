@@ -65,7 +65,7 @@ export function Stage({
 
   const [mirrorMode, setMirrorMode] = useState<MirrorMode | null>(null);
   const canMirror = Boolean(
-    device && !device.isDemo && device.status === 'online' && (device.platform === 'android' || device.capabilities.mirror),
+    device && !device.isDemo && device.status === 'online' && (device.platform === 'android' || device.capabilities.liveVideo),
   );
   const canDesktop = Boolean(canMirror && device?.platform === 'android');
 

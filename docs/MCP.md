@@ -112,7 +112,7 @@ Set `PHONEEXPLORER_BRIDGE_FILE` only when the bridge file lives elsewhere.
 | `phone_remote_disable` | write | Turn off Tailscale Serve HTTPS proxying and revoke active tokens |
 | `phone_remote_rotate_token` | write | Rotate the Tailscale Remote MCP bearer token without stopping Serve |
 
-All device-targeting tools also accept an optional `deviceId` (device id or serial from `phone_status`) for safe multi-phone sessions, and write/tap actions pass through the stateful Safety & Idempotency Guard (`safetyMode`: `ask` | `auto` | `always`, requiring explicit `confirmMoney: true` for payment/checkout controls and blocking duplicate rapid money taps).
+Use the optional `deviceId` on supported tools to target a specific phone. Guarded selector, flow and vision actions check for rapid duplicate submissions and require `confirmMoney: true` for recognized payment controls in every safety mode. Raw coordinates such as `phone_tap` bypass these checks. Inspect the screen and confirm the target before using them.
 
 See [AUTOMATION.md](AUTOMATION.md) for selectors and flows, and [AUDIT.md](AUDIT.md) for CDP diagnostics, looped audits, Library handoffs, and Local Vision.
 
@@ -147,7 +147,9 @@ A cloud Codex, Claude, or remote CI runner can connect to PhoneExplorer safely o
 1. Call `phone_remote_enable` (or `POST /v1/remote/enable`).
 2. PhoneExplorer keeps listening strictly on `127.0.0.1` and invokes `tailscale serve --bg --https=8443 http://127.0.0.1:<port>` with a fresh 32-byte constant-time verified bearer token (default 24 h TTL).
 3. Point the remote MCP client at `https://<your-mac>.tailnet.ts.net:8443/mcp` with `Authorization: Bearer <token>`.
-4. Call `phone_remote_rotate_token` or `phone_remote_disable` at any time to rotate or revoke access.
+4. Use the **local stdio companion** for all `phone_remote_*` commands, including `phone_remote_rotate_token` and `phone_remote_disable`. The remote HTTP endpoint does not expose these commands.
+
+The public [MCP setup service](https://mcp-roan-three.vercel.app/mcp) in `server.json` exposes read-only setup instructions. Device actions require your local companion or private Tailscale endpoint.
 
 ## Test
 

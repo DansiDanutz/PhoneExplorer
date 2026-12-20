@@ -71,9 +71,9 @@ rl.on('line', (line) => {
     console.log(JSON.stringify({ event: 'radio', state: 'poweredOn' }));
   } else if (msg.op === 'accept') {
     console.log(JSON.stringify({ event: 'advertising', active: Boolean(msg.on) }));
-    console.log(JSON.stringify({ event: 'ready', subscribers: 1 }));
+    console.log(JSON.stringify({ event: 'ready', subscribers: 1, central: 'A' }));
   } else if (msg.op === 'hid') {
-    console.log(JSON.stringify({ event: 'ack', ticket: msg.ticket, ok: true }));
+    console.log(JSON.stringify({ event: 'ack', ticket: msg.ticket, ok: msg.report !== 1 }));
   } else if (msg.op === 'stop') {
     console.log(JSON.stringify({ event: 'stopped' }));
     process.exit(0);
@@ -94,8 +94,9 @@ rl.on('line', (line) => {
     expect(st.advertising).toBe(true);
     expect(st.subscribers).toBe(1);
 
-    await svc.press('home');
-    await svc.typeText('Hi!');
+    expect(svc.centralId).toBe('A');
+    await Promise.all([svc.press('home'), svc.typeText('Hi!')]);
+    await expect(svc.scroll(1)).rejects.toThrow(/rejected/);
     await svc.stop();
 
     const ops = (await fs.readFile(logPath, 'utf8'))
@@ -105,6 +106,13 @@ rl.on('line', (line) => {
     expect(ops.some((entry) => entry.op === 'init')).toBe(true);
     expect(ops.some((entry) => entry.op === 'hid' && entry.report === 3)).toBe(true);
     expect(ops.some((entry) => entry.op === 'hid' && entry.report === 2)).toBe(true);
+    expect(ops.filter(op => op.op === 'hid').slice(0, 3).map(op => op.report)).toEqual([3, 3, 2]);
     expect(ops.at(-1)?.op).toBe('stop');
+  });
+
+  it('rejects startup of an unexecutable helper', async () => {
+    const svc = new MacosBleHidService({ helperPath: tmpdir() });
+    await expect(svc.start('test')).rejects.toThrow();
+    expect(svc.status().running).toBe(false);
   });
 });

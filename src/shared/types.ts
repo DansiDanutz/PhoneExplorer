@@ -39,6 +39,8 @@ export interface BleHidStatus {
   advertising: boolean;
   radioState: string;
   subscribers: number;
+  centralId?: string | null;
+  boundDeviceId?: string | null;
   error?: string;
 }
 
@@ -73,6 +75,7 @@ export type Capability =
 
 export interface DeviceCapabilities {
   mirror: boolean;
+  liveVideo?: boolean;
   input: boolean;
   store: boolean;
   launch: boolean;
@@ -426,6 +429,7 @@ export interface PhoneAPI {
   addEsp32Device(config: Omit<Esp32DeviceConfig, 'id'> & { id?: string }): Promise<AppState>;
   removeEsp32Device(id: string): Promise<AppState>;
   bleHidStatus(): Promise<BleHidStatus>;
+  bindBleHid(deviceId: string, central: string): Promise<BleHidStatus>;
   bleHidStart(deviceName?: string): Promise<BleHidStatus>;
   bleHidStop(): Promise<BleHidStatus>;
   airplayStatus(): Promise<AirPlayStatus>;

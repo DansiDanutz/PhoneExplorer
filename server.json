@@ -1,28 +1,16 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
-  "name": "io.github.DansiDanutz/phoneexplorer",
-  "description": "Local and Tailscale-proxied MCP server to mirror, inspect, ground vision targets, and run cross-platform parity audits on Android phones and iPhones.",
+  "name": "io.github.DansiDanutz/phoneexplorer-setup",
+  "description": "Read-only setup guide for PhoneExplorer. Device control runs on your Mac.",
   "repository": {
     "url": "https://github.com/DansiDanutz/PhoneExplorer",
     "source": "github"
   },
   "version": "0.4.0",
-  "packages": [
+  "remotes": [
     {
-      "registryType": "npm",
-      "identifier": "phoneexplorer",
-      "version": "0.4.0",
-      "transport": {
-        "type": "stdio"
-      },
-      "environmentVariables": [
-        {
-          "name": "PHONEEXPLORER_BRIDGE_FILE",
-          "description": "Optional explicit path to PhoneExplorer's mcp-bridge.json metadata file",
-          "isRequired": false,
-          "isSecret": false
-        }
-      ]
+      "type": "streamable-http",
+      "url": "https://mcp-roan-three.vercel.app/mcp"
     }
   ]
 }

@@ -203,7 +203,16 @@ export async function startMcpBridge({ manager }: BridgeOptions): Promise<Bridge
   const automation = createAutomationRoutes(manager);
   const audit = createAuditRoutes(manager);
 
-  const dispatchRoute = async (
+  // Device selection is shared by REST and HTTP MCP. Hold it until the action settles.
+  let pending = Promise.resolve();
+  const dispatchRoute = (...args: Parameters<typeof runRoute>) => {
+    if (args[0] !== 'POST') return runRoute(...args);
+    const result = pending.then(() => runRoute(...args));
+    pending = result.then(() => undefined, () => undefined);
+    return result;
+  };
+
+  const runRoute = async (
     method: string,
     path: string,
     url: URL,
@@ -341,8 +350,7 @@ export async function startMcpBridge({ manager }: BridgeOptions): Promise<Bridge
       return { ok: true, recording: await manager.startPhoneRecording() };
     }
     if (path === '/v1/record/stop') {
-      await manager.resolveTargetDevice(optionalDeviceId(input));
-      const result = await manager.stopPhoneRecording();
+      const result = await manager.stopPhoneRecording(optionalDeviceId(input));
       return {
         ok: true,
         recording: {

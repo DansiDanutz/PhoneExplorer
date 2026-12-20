@@ -429,6 +429,7 @@ describe('audit-runner XML & scorecard engine', () => {
         async screenshot() {
           return png;
         },
+        async attachCdp() { throw new Error('No DevTools socket'); },
         async ocrScreen() {
           return [{ text: 'Continue', x: 196, y: 740 }];
         },

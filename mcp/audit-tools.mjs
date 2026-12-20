@@ -1,6 +1,5 @@
 const READ = { readOnlyHint: true };
 const ACTION = { readOnlyHint: false, destructiveHint: true };
-const SAFE_ACTION = { readOnlyHint: false, destructiveHint: false };
 const DEVICE_ID = {
   deviceId: { type: 'string', description: 'Optional target device id or serial (from phone_status).' },
 };
@@ -96,7 +95,7 @@ export const auditTools = [
       required: ['spec'],
       additionalProperties: false,
     },
-    annotations: SAFE_ACTION,
+    annotations: ACTION,
   },
   {
     name: 'phone_audit_latest',

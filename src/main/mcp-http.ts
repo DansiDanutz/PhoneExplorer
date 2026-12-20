@@ -14,6 +14,7 @@ export interface HttpMcpToolDef {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  annotations?: { readOnlyHint: boolean; destructiveHint: boolean };
 }
 
 const DEVICE_ID_PROP = {
@@ -268,6 +269,7 @@ export const HTTP_MCP_TOOLS: HttpMcpToolDef[] = [
   },
   {
     name: 'phone_audit_parity',
+    annotations: { readOnlyHint: false, destructiveHint: true },
     description: 'Run an audit spec sequentially on both an Android device and an iPhone and compare parity.',
     inputSchema: {
       type: 'object',
@@ -454,7 +456,9 @@ async function invokeHttpTool(
   if (routePath) {
     const payload = await dispatch('POST', routePath, args);
     const { ok: _ok, ...rest } = payload;
-    return textResult(rest);
+    const failed = (name === 'phone_assert' && rest.passed === false) ||
+      (name === 'phone_run_flow' && (rest.report as { passed?: boolean } | undefined)?.passed === false);
+    return failed ? { ...textResult(rest), isError: true } : textResult(rest);
   }
   throw new Error(`Unknown tool: ${name}`);
 }

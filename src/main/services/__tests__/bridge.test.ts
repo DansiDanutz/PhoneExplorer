@@ -168,4 +168,20 @@ describe('MCP bridge', () => {
     handle = null;
     await expect(stat(join(dir, 'mcp-bridge.json'))).rejects.toThrow();
   });
+
+  it('keeps target selection and tap together across concurrent requests', async () => {
+    let selected = '';
+    const taps: string[] = [];
+    const devices = { ...manager,
+      resolveTargetDevice: async (id: string) => {
+        selected = id;
+        await new Promise(resolve => setTimeout(resolve, 30));
+      },
+      tap: async () => { taps.push(selected); },
+    } as unknown as DeviceManager;
+    handle = await startMcpBridge({ manager: devices });
+    const results = await Promise.all(['a', 'b'].map(deviceId => post('/v1/tap', { deviceId, x: 0.1, y: 0.2 })));
+    expect(results.map(r => r.status)).toEqual([200, 200]);
+    expect(taps.sort()).toEqual(['a', 'b']);
+  });
 });

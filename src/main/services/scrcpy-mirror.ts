@@ -34,6 +34,8 @@ interface ClientLike {
   controller?: ScrcpyControlMessageWriter;
   clipboard?: ReadableStream<string>;
   videoStream?: Promise<{
+    width: number;
+    height: number;
     metadata: { codec: number };
     stream: ReadableStream<{ type: 'configuration' | 'data'; data: Uint8Array; keyframe?: boolean; pts?: bigint }>;
   }>;
@@ -58,6 +60,7 @@ function messageOf(error: unknown): string {
 }
 
 export class ScrcpyMirror {
+  private video: { width: number; height: number } | null = null;
   private client: ClientLike | null = null;
   private writer: ScrcpyControlMessageWriter | null = null;
   private readonly uhid = new UhidTouchController();
@@ -168,12 +171,33 @@ export class ScrcpyMirror {
     this.writer = client.controller;
     this.buttons = 0;
     if (!desktop && options.inputMode !== 'inject') {
-      const ok = await this.uhid.init(client.controller);
-      this.sink.onLog(
-        ok
-          ? 'UHID virtual touchscreen active (kernel input)'
-          : 'UHID unavailable on this device; falling back to scrcpy touch injection',
-      );
+      const probe = async (command: string) =>
+        (await adb.subprocess.noneProtocol.spawnWaitText(command).catch(() => '')).trim();
+      const supported = await probe('test -c /dev/uhid && test -w /dev/uhid && echo supported');
+      if (token !== this.token) return;
+      if (supported === 'supported') {
+        const registered = await this.uhid.init(client.controller, async () => {
+          for (let attempt = 0; attempt < 8 && token === this.token; attempt++) {
+            const names = await probe('cat /proc/bus/input/devices');
+            if (names.includes('PhoneExplorer Touch') && names.includes('PhoneExplorer Keys')) return true;
+            await new Promise(resolve => setTimeout(resolve, 100));
+          }
+          return false;
+        });
+        if (token !== this.token) return;
+        if (!registered) {
+          // A failed UHID open can terminate the scrcpy controller. Do not reuse it.
+          this.client = null;
+          this.writer = null;
+          await client.close().catch(() => undefined);
+          if (token !== this.token) return;
+          this.sink.onLog('UHID unavailable. Restarting once with scrcpy injection.');
+          return this.connect({ ...options, inputMode: 'inject' }, token);
+        }
+        this.sink.onLog('Android registered both UHID devices.');
+      } else {
+        this.sink.onLog('UHID device unavailable. Using scrcpy injection.');
+      }
     }
     void this.pumpOutput(client);
     void this.pumpClipboard(client);
@@ -186,8 +210,10 @@ export class ScrcpyMirror {
     };
     void client.exited.then(finish, finish);
 
-    const { metadata, stream } = await client.videoStream;
-    if (token !== this.token) return;
+    const video = await client.videoStream;
+    if (token !== this.token || this.client !== client) return;
+    this.video = video;
+    const { metadata, stream } = video;
     this.sink.onStatus('live', undefined, metadata.codec);
     void this.pumpVideo(stream, token);
   }
@@ -243,6 +269,7 @@ export class ScrcpyMirror {
 
   async stop(): Promise<void> {
     this.token += 1;
+    this.video = null;
     const client = this.client;
     this.client = null;
     this.writer = null;
@@ -321,6 +348,9 @@ export class ScrcpyMirror {
       await this.uhid.tap(nx, ny);
       return;
     }
+    if (this.video && this.video.width > 0 && this.video.height > 0) {
+      ({ width, height } = this.video);
+    }
     const px = Math.round(Math.max(0, Math.min(1, nx)) * Math.max(1, width - 1));
     const py = Math.round(Math.max(0, Math.min(1, ny)) * Math.max(1, height - 1));
     await writer.injectTouch({
@@ -359,6 +389,9 @@ export class ScrcpyMirror {
     if (this.currentMode === 'phone' && this.uhid.ready) {
       await this.uhid.tap(nx, ny, Math.max(300, durationMs));
       return;
+    }
+    if (this.video && this.video.width > 0 && this.video.height > 0) {
+      ({ width, height } = this.video);
     }
     const px = Math.round(Math.max(0, Math.min(1, nx)) * Math.max(1, width - 1));
     const py = Math.round(Math.max(0, Math.min(1, ny)) * Math.max(1, height - 1));
@@ -400,6 +433,9 @@ export class ScrcpyMirror {
     if (this.currentMode === 'phone' && this.uhid.ready) {
       await this.uhid.swipe(x1, y1, x2, y2, durationMs);
       return;
+    }
+    if (this.video && this.video.width > 0 && this.video.height > 0) {
+      ({ width, height } = this.video);
     }
     const steps = Math.max(4, Math.min(30, Math.round(durationMs / 16)));
     const delay = Math.max(8, Math.round(durationMs / steps));

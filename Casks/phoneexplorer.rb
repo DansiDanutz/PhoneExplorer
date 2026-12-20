@@ -7,6 +7,7 @@ cask "phoneexplorer" do
   desc "Desktop bridge, 60 fps live mirror, and MCP automation server for Android & iPhone"
   homepage "https://github.com/DansiDanutz/PhoneExplorer"
 
+  depends_on arch: :arm64
   depends_on macos: ">= :sonoma"
 
   app "PhoneExplorer.app"

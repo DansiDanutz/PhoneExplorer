@@ -79,4 +79,15 @@ describe('RemoteBridgeService', () => {
     expect(st.tailscaleInstalled).toBe(false);
     await expect(missing.enable()).rejects.toThrow(/ENOENT|not installed/i);
   });
+
+  test('revokes the token even if Serve shutdown fails', async () => {
+    const service = new RemoteBridgeService({ tailscaleBin: '/bin/tailscale', exec: async (_, args) => {
+      if (args.includes('off')) throw new Error('shutdown failed');
+      return { stdout: JSON.stringify({ BackendState: 'Running', Self: { DNSName: 'mac.test.', Online: true } }), stderr: '' };
+    } });
+    service.setBridgePort(49152);
+    const { token } = await service.enable();
+    await expect(service.disable()).rejects.toThrow(/shutdown failed/);
+    expect(service.verifyToken(token!)).toBe(false);
+  });
 });

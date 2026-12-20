@@ -128,6 +128,7 @@ describe('LocalVisionGrounder', () => {
   it('supports opt-in BYOK Manina Locate API with image-to-device scaling and on_screen=false', async () => {
     let authHeader = '';
     const grounder = new LocalVisionGrounder({
+      apiKey: '',
       fetchImpl: async (_url, init) => {
         authHeader = (init?.headers as Record<string, string>)?.authorization ?? '';
         return new Response(
@@ -262,4 +263,16 @@ describe('LocalVisionGrounder', () => {
     expect(st.model).toBeNull();
     expect(st.error).toContain('ECONNREFUSED');
   });
+});
+
+it.each(['manina-locate', 'openai-compatible'] as const)('keeps %s credentials on the configured HTTPS host', async provider => {
+  let sent = false;
+  const grounder = new LocalVisionGrounder({
+    apiKey: 'fixture', apiUrl: 'https://trusted.example/v1',
+    fetchImpl: async () => { sent = true; throw new Error('unexpected network request'); },
+  });
+  const input = { goal: 'test', imageBase64: 'Zg==', width: 10, height: 10, provider };
+  await expect(grounder.ground({ ...input, apiUrl: 'https://other.example' })).rejects.toThrow(/apiKey/i);
+  await expect(grounder.ground({ ...input, apiKey: 'explicit', apiUrl: 'http://other.example' })).rejects.toThrow(/https/i);
+  expect(sent).toBe(false);
 });

@@ -51,7 +51,7 @@ describe('ActionSafetyGuard', () => {
 
   it('blocks duplicate monetary actions in ALL modes including always, until reset()', () => {
     const guard = new ActionSafetyGuard();
-    const first = guard.evaluate({ label: 'Pay $5', mode: 'always', screenFingerprint: 's1' });
+    const first = guard.evaluate({ label: 'Pay $5', mode: 'always', confirmMoney: true, screenFingerprint: 's1' });
     expect(first.allowed).toBe(true);
     guard.recordExecuted({ label: 'Pay $5', category: first.category, screenFingerprint: 's1' });
 
@@ -60,7 +60,7 @@ describe('ActionSafetyGuard', () => {
     expect(second.blockedReason).toBe('duplicate_money_action');
 
     guard.reset();
-    expect(guard.evaluate({ label: 'Pay $5', mode: 'always', screenFingerprint: 's2' }).allowed).toBe(true);
+    expect(guard.evaluate({ label: 'Pay $5', mode: 'always', confirmMoney: true, screenFingerprint: 's2' }).allowed).toBe(true);
   });
 
   it('blocks repeated irreversible submit only while the screen fingerprint is unchanged', () => {
