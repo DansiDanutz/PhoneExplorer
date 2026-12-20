@@ -232,17 +232,22 @@ export class MacosBleHidService {
     this.advertising = false;
     this.subscribers = 0;
 
+    const failed = (error: Error) => {
+      if (this.child === child) this.handleProcessFailure(error);
+    };
+    child.on('error', failed);
+    await new Promise<void>((resolve, reject) => {
+      child.once('error', reject);
+      child.once('spawn', () => { child.off('error', reject); resolve(); });
+    });
+    if (this.child !== child) throw new Error('BLE helper startup cancelled.');
+    child.stdin.on('error', failed);
     const rl = readline.createInterface({ input: child.stdout });
     rl.on('line', (line) => { if (this.child === child) this.handleLine(line); });
     child.stderr.on('data', (chunk) => {
       const text = String(chunk).trim();
       if (text) this.options.onLog?.(`[ble-hid] ${text}`);
     });
-    const failed = (error: Error) => {
-      if (this.child === child) this.handleProcessFailure(error);
-    };
-    child.stdin.on('error', failed);
-    child.once('error', failed);
     child.once('exit', (code) => {
       rl.close();
       if (this.child === child) {
@@ -276,7 +281,7 @@ export class MacosBleHidService {
     this.resolveReadyWaiter();
     const child = this.child;
     if (!child) return;
-    this.writeOp({ op: 'stop' });
+    if (child.stdin?.writable) this.writeOp({ op: 'stop' });
     this.child = null;
     this.advertising = false;
     this.subscribers = 0;
@@ -285,7 +290,7 @@ export class MacosBleHidService {
     this.radioState = 'stopped';
     this.rejectPending(new Error('BLE HID stopped.'));
     await sleep(40);
-    if (!child.killed) child.kill('SIGTERM');
+    if (child.pid && !child.killed) child.kill('SIGTERM');
   }
 
   private resolveReadyWaiter(): void {
@@ -305,11 +310,13 @@ export class MacosBleHidService {
   }
 
   private writeOp(payload: Record<string, unknown>): void {
-    if (!this.child || !this.child.stdin.writable) {
-      throw new Error('BLE HID helper is not running.');
+    try {
+      if (!this.child?.stdin?.writable) throw new Error('BLE HID helper is not running.');
+      this.child.stdin.write(`${JSON.stringify(payload)}\n`);
+    } catch (error) {
+      this.handleProcessFailure(error instanceof Error ? error : new Error(String(error)));
+      throw error;
     }
-    try { this.child.stdin.write(`${JSON.stringify(payload)}\n`); }
-    catch (error) { this.handleProcessFailure(error instanceof Error ? error : new Error(String(error))); }
   }
 
   private handleProcessFailure(error: Error): void {

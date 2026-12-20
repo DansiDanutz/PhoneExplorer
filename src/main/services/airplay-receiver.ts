@@ -93,13 +93,13 @@ export class AirPlayReceiver {
       const proc = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'] });
       if (reader) this.reader = proc;
       else this.child = proc;
-      proc.stderr.on('data', (data) => this.sink.onLog(`[airplay] ${String(data).trim()}`));
       proc.on('error', fail);
       await new Promise<void>((resolve, reject) => {
         proc.once('error', reject);
         proc.once('spawn', () => { proc.off('error', reject); resolve(); });
       });
       if (token !== this.token) throw new Error('AirPlay receiver startup cancelled.');
+      proc.stderr.on('data', (data) => this.sink.onLog(`[airplay] ${String(data).trim()}`));
       return proc;
     };
     try {
