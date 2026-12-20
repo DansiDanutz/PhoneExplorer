@@ -763,7 +763,7 @@ export class DeviceManager {
       }
     }
 
-    if (this.ios.canList) {
+    if (this.ios.canList && process.env.PHONEEXPLORER_DISABLE_IOS !== '1') {
       try {
         const list = await this.ios.listDevices();
         for (const device of list) {

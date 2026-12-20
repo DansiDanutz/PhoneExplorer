@@ -12,8 +12,8 @@ const logFile = join(root, '.data', `fake-adb-${runId}.jsonl`);
 const marker = join(root, '.data', `fake-installed-${runId}`);
 
 await mkdir(shots, { recursive: true });
-writeFakeScreen(join(root, '.data', 'fake-screen.png'));
 await mkdir(dataDir, { recursive: true });
+writeFakeScreen(join(root, '.data', 'fake-screen.png'));
 await rm(logFile, { force: true });
 await rm(marker, { force: true });
 await writeFile(
@@ -36,6 +36,7 @@ const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
 env.PHONEEXPLORER_E2E = '1';
 env.PHONEEXPLORER_DATA_DIR = dataDir;
+env.PHONEEXPLORER_DISABLE_IOS = '1';
 env.FAKE_ADB_AUTH = join(dataDir, 'authorized');
 env.FAKE_ADB_LOG = logFile;
 env.FAKE_ADB_MARKER = marker;
