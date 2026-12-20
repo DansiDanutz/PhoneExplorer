@@ -1,3 +1,4 @@
+import { mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { describe, expect, it, vi } from 'vitest';
@@ -43,12 +44,23 @@ describe('bridge-audit security guards', () => {
     expect(passedOptions.skipBackend).toBe(true);
   });
 
-  it('confines outputDir to allowed roots and rejects traversal', () => {
-    const allowedTmp = join(tmpdir(), 'phoneexplorer-test-audit');
+  it('confines outputDir to allowed roots and rejects traversal and symlinks', () => {
+    const allowedTmp = join(realpathSync(tmpdir()), 'phoneexplorer-test-audit');
     expect(validateBridgeOutputDir(allowedTmp)).toBe(allowedTmp);
     expect(() => validateBridgeOutputDir('/etc/phoneexplorer')).toThrow(/outputDir must be inside/i);
     expect(() =>
       validateBridgeOutputDir(join(tmpdir(), '..', '..', 'etc', 'passwd'), [tmpdir()]),
     ).toThrow(/outputDir must be inside/i);
+
+    const sandbox = mkdtempSync(join(tmpdir(), 'phoneexplorer-symlink-test-'));
+    try {
+      const link = join(sandbox, 'escape');
+      symlinkSync('/etc', link);
+      expect(() => validateBridgeOutputDir(join(link, 'sub'), [sandbox])).toThrow(
+        /outputDir must be inside/i,
+      );
+    } finally {
+      rmSync(sandbox, { recursive: true, force: true });
+    }
   });
 });

@@ -1,5 +1,6 @@
+import { existsSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import type { ArtemisExplorerMode, ArtemisProfile, ArtemisVerificationLevel } from '../shared/types';
 import { defaultArtefactRoot } from './services/audit-library';
 import type { AuditSpec } from './services/audit-runner';
@@ -50,15 +51,28 @@ function optionalBoolean(value: unknown, field: string, fallback: boolean): bool
   return value;
 }
 
+function canonicalizePath(targetPath: string): string {
+  let current = resolve(targetPath);
+  const missing: string[] = [];
+  while (!existsSync(current)) {
+    const parent = dirname(current);
+    if (parent === current) break;
+    missing.unshift(current.slice(parent.length).replace(/^[/\\]+/, ''));
+    current = parent;
+  }
+  const realBase = existsSync(current) ? realpathSync(current) : current;
+  return missing.length > 0 ? join(realBase, ...missing) : realBase;
+}
+
 export function validateBridgeOutputDir(
   rawDir: string | undefined,
   allowedRoots: string[] = [tmpdir(), defaultArtefactRoot()],
 ): string | undefined {
   if (!rawDir) return undefined;
-  const resolved = resolve(rawDir);
+  const canonicalTarget = canonicalizePath(rawDir);
   const insideAllowed = allowedRoots.some((root) => {
-    const resolvedRoot = resolve(root);
-    const rel = relative(resolvedRoot, resolved);
+    const canonicalRoot = canonicalizePath(root);
+    const rel = relative(canonicalRoot, canonicalTarget);
     return rel === '' || (!rel.startsWith('..') && !rel.startsWith('/') && !/^[A-Za-z]:/.test(rel));
   });
   if (!insideAllowed) {
@@ -66,7 +80,7 @@ export function validateBridgeOutputDir(
       'outputDir must be inside the system temp directory or the PhoneExplorer Artefacts folder.',
     );
   }
-  return resolved;
+  return canonicalTarget;
 }
 
 export function createAuditRoutes(manager: DeviceManager) {
@@ -136,7 +150,11 @@ export function createAuditRoutes(manager: DeviceManager) {
         const safeSpec: AuditSpec = allowBackend
           ? typedSpec
           : { ...typedSpec, backendCommand: undefined };
-        const outputDir = validateBridgeOutputDir(optionalText(input.outputDir, 500));
+        const allowedRoots = [tmpdir(), defaultArtefactRoot()];
+        if (typeof manager.getArtefactsFolder === 'function') {
+          allowedRoots.push(await manager.getArtefactsFolder());
+        }
+        const outputDir = validateBridgeOutputDir(optionalText(input.outputDir, 500), allowedRoots);
         const rawLoop =
           input.loop && typeof input.loop === 'object' && !Array.isArray(input.loop)
             ? (input.loop as Record<string, unknown>)

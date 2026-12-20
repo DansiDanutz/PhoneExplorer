@@ -1,8 +1,25 @@
 import { execFile } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
-import { validateUrl } from './automation/flow';
 import type { CdpDiagnostics, CdpDomMetrics, CdpFailedRequest, CdpSessionLike } from './cdp-bridge';
+
+const AUDIT_SAFE_SCHEME_RE = /^[a-z][a-z0-9+.-]{1,30}$/;
+const AUDIT_BLOCKED_SCHEMES = new Set(['javascript', 'file', 'content', 'data', 'intent', 'android-app']);
+
+function validateAuditUrl(value: string): string {
+  if (value.length > 2_000) throw new Error('open_url needs a URL string.');
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new Error('open_url needs an absolute URL or deep link.');
+  }
+  const scheme = parsed.protocol.replace(/:$/, '').toLowerCase();
+  if (!AUDIT_SAFE_SCHEME_RE.test(scheme) || AUDIT_BLOCKED_SCHEMES.has(scheme)) {
+    throw new Error(`URL scheme "${scheme}" is not allowed.`);
+  }
+  return value;
+}
 
 export type AuditAction =
   | 'launch'
@@ -458,7 +475,7 @@ export async function runAuditSpec(spec: AuditSpec, runtime: AuditRuntime): Prom
           case 'open_url': {
             if (!step.url) throw new Error('open_url step requires url.');
             const isHashUrl = step.url.startsWith('#');
-            if (!isHashUrl) validateUrl(step.url);
+            if (!isHashUrl) validateAuditUrl(step.url);
             const isHttpUrl = /^https?:\/\//i.test(step.url);
             const specUsesCdp = Boolean(
               spec.cdpUrlFilter || spec.cdpSocket || spec.steps.some((s) => CDP_ACTIONS.has(s.action)),

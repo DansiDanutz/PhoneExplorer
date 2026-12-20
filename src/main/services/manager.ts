@@ -330,15 +330,17 @@ export class DeviceManager {
     if (this.settings.autoPreview) void this.startPreview();
   }
 
-  dispose(): void {
-    const rec = this.phoneRecording;
-    this.phoneRecording = null;
-    if (rec) {
-      clearInterval(rec.timer);
-      try {
-        if (!rec.child.killed) rec.child.kill('SIGINT');
-      } catch {
-        // ignore
+  dispose(options: { final?: boolean } = {}): void {
+    if (options.final) {
+      const rec = this.phoneRecording;
+      this.phoneRecording = null;
+      if (rec) {
+        clearInterval(rec.timer);
+        try {
+          if (!rec.child.killed) rec.child.kill('SIGINT');
+        } catch {
+          // ignore
+        }
       }
     }
     void this.androidControl?.stop();
@@ -1316,6 +1318,10 @@ export class DeviceManager {
 
   async getScreenshotsFolder(): Promise<string> {
     return this.ensureScreenshotDir();
+  }
+
+  async getArtefactsFolder(): Promise<string> {
+    return this.ensureArtefactDir();
   }
 
   private async readScreenshotIndex(dir: string): Promise<ScreenshotIndex> {

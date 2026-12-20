@@ -381,7 +381,7 @@ app.on('before-quit', (event) => {
   const bridgeToClose = mcpBridge;
   mirrorHandle = null;
   mcpBridge = null;
-  manager?.dispose();
+  manager?.dispose({ final: true });
   void Promise.race([
     Promise.allSettled([mirrorToStop?.stop(), bridgeToClose?.close()]),
     new Promise<void>((resolve) => setTimeout(resolve, 3_000)),
