@@ -56,15 +56,17 @@ describe('bridge-audit security guards', () => {
       validateBridgeOutputDir(join(tmpdir(), '..', '..', 'etc', 'passwd'), [tmpdir()]),
     ).toThrow(/outputDir must be inside/i);
 
-    const sandbox = mkdtempSync(join(tmpdir(), 'phoneexplorer-symlink-test-'));
+    const fixture = mkdtempSync(join(tmpdir(), 'phoneexplorer-symlink-test-'));
     try {
+      const sandbox = mkdtempSync(join(fixture, 'sandbox-'));
+      const outside = mkdtempSync(join(fixture, 'outside-'));
       const link = join(sandbox, 'escape');
-      symlinkSync('/etc', link);
+      symlinkSync(outside, link, process.platform === 'win32' ? 'junction' : 'dir');
       expect(() => validateBridgeOutputDir(join(link, 'sub'), [sandbox])).toThrow(
         /outputDir must be inside/i,
       );
     } finally {
-      rmSync(sandbox, { recursive: true, force: true });
+      rmSync(fixture, { recursive: true, force: true });
     }
   });
 });
