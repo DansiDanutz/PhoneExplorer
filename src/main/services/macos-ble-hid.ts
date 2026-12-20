@@ -148,17 +148,19 @@ export class MacosBleHidService {
   private advertising = false;
   private subscribers = 0;
   private central: string | null = null;
-  private operationCentral: string | null = null;
+  private sessionGeneration = 0;
+  private operationTarget: { central: string; generation: number } | null = null;
   private operationQueue: Promise<void> = Promise.resolve();
   private enqueue<T>(operation: () => Promise<T>): Promise<T> {
     const central = this.centralId;
     const helper = this.child;
+    const generation = this.sessionGeneration;
     const run = this.operationQueue.then(async () => {
-      if (!central || central !== this.centralId || helper !== this.child) {
+      if (!central || central !== this.centralId || helper !== this.child || generation !== this.sessionGeneration) {
         throw new Error('BLE input target disconnected or changed.');
       }
-      this.operationCentral = central;
-      try { return await operation(); } finally { this.operationCentral = null; }
+      this.operationTarget = { central, generation };
+      try { return await operation(); } finally { this.operationTarget = null; }
     });
     this.operationQueue = run.then(() => undefined, () => undefined);
     return run;
@@ -254,6 +256,7 @@ export class MacosBleHidService {
         this.child = null;
         this.advertising = false;
         this.subscribers = 0;
+        this.sessionGeneration++;
         this.central = null;
         this.options.onSubscriberChange?.(null);
         this.radioState = code && code !== 0 ? `exited:${code}` : 'stopped';
@@ -285,6 +288,7 @@ export class MacosBleHidService {
     this.child = null;
     this.advertising = false;
     this.subscribers = 0;
+    this.sessionGeneration++;
     this.central = null;
     this.options.onSubscriberChange?.(null);
     this.radioState = 'stopped';
@@ -324,6 +328,7 @@ export class MacosBleHidService {
     const child = this.child;
     this.child = null;
     this.subscribers = 0;
+    this.sessionGeneration++;
     this.central = null;
     this.advertising = false;
     this.radioState = 'stopped';
@@ -352,7 +357,10 @@ export class MacosBleHidService {
       const previous = this.centralId;
       if (typeof msg.subscribers === 'number') this.subscribers = msg.subscribers;
       this.central = this.subscribers === 1 && typeof msg.central === 'string' && msg.central ? msg.central : null;
-      if (previous !== this.centralId) this.options.onSubscriberChange?.(this.centralId);
+      if (previous !== this.centralId) {
+        this.sessionGeneration++;
+        this.options.onSubscriberChange?.(this.centralId);
+      }
       if (typeof msg.radio === 'string') this.radioState = msg.radio;
       if (typeof msg.advertising === 'boolean') this.advertising = msg.advertising;
       this.resolveReadyWaiter();
@@ -373,7 +381,8 @@ export class MacosBleHidService {
 
   private async sendHid(report: 1 | 2 | 3, data: Buffer, timeoutMs = 2_000): Promise<boolean> {
     if (!this.child) throw new Error('BLE HID helper is not running.');
-    if (!this.operationCentral || this.operationCentral !== this.centralId) {
+    const target = this.operationTarget;
+    if (!target || target.central !== this.centralId || target.generation !== this.sessionGeneration) {
       throw new Error('BLE input target changed during operation.');
     }
     const ticket = ++this.ticketSeq;
@@ -385,7 +394,7 @@ export class MacosBleHidService {
       this.pendingAcks.set(ticket, { resolve, reject, timer });
       try { this.writeOp({
         op: 'hid',
-        central: this.operationCentral,
+        central: target.central,
         ticket,
         report,
         data: data.toString('base64'),

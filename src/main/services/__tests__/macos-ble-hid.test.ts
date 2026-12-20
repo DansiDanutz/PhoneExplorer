@@ -121,6 +121,31 @@ rl.on('line', (line) => {
     expect(ops.at(-1)?.op).toBe('stop');
   });
 
+  it('drops queued input when the same central reconnects before acknowledgement', async () => {
+    const script = `
+      const ready = subscribers => console.log(JSON.stringify({ event: 'ready', central: 'A', subscribers }));
+      require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+        const msg = JSON.parse(line);
+        if (msg.op === 'accept') ready(1);
+        if (msg.op === 'hid') {
+          if (msg.ticket === 1) { ready(0); ready(1); }
+          console.log(JSON.stringify({ event: 'ack', ticket: msg.ticket, ok: true }));
+        }
+        if (msg.op === 'stop') process.exit(0);
+      });
+    `;
+    const svc = new MacosBleHidService({ helperPath: process.execPath, helperArgs: ['-e', script] });
+    try {
+      await svc.start();
+      const [, queued] = await Promise.allSettled([svc.scroll(1), svc.scroll(2)]);
+      expect(queued).toMatchObject({ status: 'rejected', reason: expect.any(Error) });
+      expect(svc.centralId).toBe('A');
+      await expect(svc.scroll(3)).resolves.toBeUndefined();
+    } finally {
+      await svc.stop();
+    }
+  });
+
   it('rejects startup of an unexecutable helper', async () => {
     const svc = new MacosBleHidService({ helperPath: tmpdir() });
     await expect(svc.start('test')).rejects.toThrow();
