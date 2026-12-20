@@ -63,6 +63,7 @@ describe('MacosBleHidService stdio lifecycle', () => {
       `
 import readline from 'node:readline';
 import { appendFileSync } from 'node:fs';
+let rejected = false;
 const rl = readline.createInterface({ input: process.stdin });
 rl.on('line', (line) => {
   appendFileSync(${JSON.stringify(logPath)}, line + '\\n');
@@ -73,7 +74,10 @@ rl.on('line', (line) => {
     console.log(JSON.stringify({ event: 'advertising', active: Boolean(msg.on) }));
     console.log(JSON.stringify({ event: 'ready', subscribers: 1, central: 'A' }));
   } else if (msg.op === 'hid') {
-    console.log(JSON.stringify({ event: 'ack', ticket: msg.ticket, ok: msg.report !== 1 }));
+    const data = Buffer.from(msg.data, 'base64');
+    const reject = msg.report === 1 && (data[3] !== 0 || (!rejected && data[0] && data[1]));
+    if (reject) rejected = true;
+    console.log(JSON.stringify({ event: 'ack', ticket: msg.ticket, ok: !reject }));
   } else if (msg.op === 'stop') {
     console.log(JSON.stringify({ event: 'stopped' }));
     process.exit(0);
@@ -96,6 +100,9 @@ rl.on('line', (line) => {
 
     expect(svc.centralId).toBe('A');
     await Promise.all([svc.press('home'), svc.typeText('Hi!')]);
+    await expect(svc.swipe(0, 0, 0.5, 0.5, 120)).rejects.toThrow(/rejected/);
+    const last = JSON.parse((await fs.readFile(logPath, 'utf8')).trim().split('\n').at(-1)!);
+    expect([...Buffer.from(last.data, 'base64')]).toEqual([0, 0, 0, 0]);
     await expect(svc.scroll(1)).rejects.toThrow(/rejected/);
     await svc.stop();
 

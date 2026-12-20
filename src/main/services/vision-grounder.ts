@@ -370,7 +370,7 @@ export class LocalVisionGrounder {
     if (!rawUrl) {
       throw new Error('OpenAI-compatible vision provider requires an apiUrl.');
     }
-    if (input.apiUrl && !input.apiKey && input.apiUrl.replace(/\/$/, '') !== (this.defaultApiUrl ?? '').replace(/\/$/, '')) {
+    if (input.apiUrl && input.apiKey == null && this.defaultApiKey?.trim() && input.apiUrl.replace(/\/$/, '') !== (this.defaultApiUrl ?? '').replace(/\/$/, '')) {
       throw new Error('A per-request apiUrl override requires a user-supplied apiKey.');
     }
     validateRemoteEndpoint(rawUrl);
@@ -456,7 +456,7 @@ export class LocalVisionGrounder {
       );
     }
     const endpoint = (input.apiUrl ?? this.defaultApiUrl ?? DEFAULT_MANINA_LOCATE_URL).trim();
-    if (input.apiUrl && !input.apiKey && input.apiUrl.replace(/\/$/, '') !== (this.defaultApiUrl ?? DEFAULT_MANINA_LOCATE_URL).replace(/\/$/, '')) {
+    if (input.apiUrl && input.apiKey == null && this.defaultApiKey?.trim() && input.apiUrl.replace(/\/$/, '') !== (this.defaultApiUrl ?? DEFAULT_MANINA_LOCATE_URL).replace(/\/$/, '')) {
       throw new Error('A per-request apiUrl override requires a user-supplied apiKey.');
     }
     validateRemoteEndpoint(endpoint);

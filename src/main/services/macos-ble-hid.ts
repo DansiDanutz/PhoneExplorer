@@ -426,20 +426,42 @@ export class MacosBleHidService {
     }
   }
 
-  async tap(nx: number, ny: number): Promise<void> { return this.enqueue(() => this.tapInternal(nx, ny)); }
-  private async tapInternal(nx: number, ny: number): Promise<void> {
-    await this.moveToInternal(nx, ny);
-    await this.sendHid(1, buildMouseHidReport(1, 0, 0, 0));
-    await sleep(30);
-    await this.sendHid(1, buildMouseHidReport(0, 0, 0, 0));
+  private async releaseReport(report: 1 | 2 | 3, data: Buffer): Promise<void> {
+    try {
+      await this.sendHid(report, data);
+    } catch (error) {
+      // CoreBluetooth may temporarily reject updates while its transmit queue is full.
+      await sleep(40);
+      await this.sendHid(report, data).catch(() => undefined);
+      throw error;
+    }
   }
 
-  async longPress(nx: number, ny: number, durationMs = 700): Promise<void> { return this.enqueue(() => this.longPressInternal(nx, ny, durationMs)); }
-  private async longPressInternal(nx: number, ny: number, durationMs = 700): Promise<void> {
+  private async withHeldReport(
+    report: 1 | 2 | 3, down: Buffer, up: Buffer, action: () => Promise<void>,
+  ): Promise<void> {
+    try {
+      await this.sendHid(report, down);
+      await action();
+    } catch (error) {
+      await this.releaseReport(report, up).catch(() => undefined);
+      throw error;
+    }
+    await this.releaseReport(report, up);
+  }
+
+  async tap(nx: number, ny: number): Promise<void> {
+    return this.enqueue(() => this.holdPointer(nx, ny, 30));
+  }
+
+  async longPress(nx: number, ny: number, durationMs = 700): Promise<void> {
+    return this.enqueue(() => this.holdPointer(nx, ny, Math.max(300, durationMs)));
+  }
+
+  private async holdPointer(nx: number, ny: number, durationMs: number): Promise<void> {
     await this.moveToInternal(nx, ny);
-    await this.sendHid(1, buildMouseHidReport(1, 0, 0, 0));
-    await sleep(Math.max(300, durationMs));
-    await this.sendHid(1, buildMouseHidReport(0, 0, 0, 0));
+    await this.withHeldReport(1, buildMouseHidReport(1, 0, 0, 0), buildMouseHidReport(0, 0, 0, 0),
+      () => sleep(durationMs));
   }
 
   async swipe(x1: number, y1: number, x2: number, y2: number, durationMs = 320): Promise<void> { return this.enqueue(() => this.swipeInternal(x1, y1, x2, y2, durationMs)); }
@@ -449,27 +471,25 @@ export class MacosBleHidService {
     const ex = clamp01(x2);
     const ey = clamp01(y2);
     await this.moveToInternal(sx, sy);
-    await this.sendHid(1, buildMouseHidReport(1, 0, 0, 0));
-    const steps = Math.max(4, Math.min(16, Math.round(durationMs / 24)));
-    const delay = Math.max(10, Math.round(durationMs / steps));
-    const totalDx = (ex - sx) * 320;
-    const totalDy = (ey - sy) * 680;
-    for (let i = 1; i <= steps; i += 1) {
-      await sleep(delay);
-      await this.sendHid(
-        1,
-        buildMouseHidReport(1, Math.round(totalDx / steps), Math.round(totalDy / steps), 0),
-      );
-    }
-    await this.sendHid(1, buildMouseHidReport(0, 0, 0, 0));
+    await this.withHeldReport(1, buildMouseHidReport(1, 0, 0, 0), buildMouseHidReport(0, 0, 0, 0), async () => {
+      const steps = Math.max(4, Math.min(16, Math.round(durationMs / 24)));
+      const delay = Math.max(10, Math.round(durationMs / steps));
+      const totalDx = (ex - sx) * 320;
+      const totalDy = (ey - sy) * 680;
+      for (let i = 1; i <= steps; i += 1) {
+        await sleep(delay);
+        await this.sendHid(
+          1,
+          buildMouseHidReport(1, Math.round(totalDx / steps), Math.round(totalDy / steps), 0),
+        );
+      }
+    });
   }
 
   async press(key: KeyAction): Promise<void> { return this.enqueue(() => this.pressInternal(key)); }
   private async pressInternal(key: KeyAction): Promise<void> {
     if (key === 'home') {
-      await this.sendHid(3, buildConsumerHomeReport(true));
-      await sleep(24);
-      await this.sendHid(3, buildConsumerHomeReport(false));
+      await this.withHeldReport(3, buildConsumerHomeReport(true), buildConsumerHomeReport(false), () => sleep(24));
       return;
     }
     if (key === 'back') {
@@ -489,9 +509,8 @@ export class MacosBleHidService {
       const mapped = asciiToHidUsage(ch);
       if (!mapped) continue;
       const mod = mapped.shift ? MOD_LEFT_SHIFT : 0;
-      await this.sendHid(2, buildKeyboardHidReport(mod, mapped.usage));
-      await sleep(16);
-      await this.sendHid(2, buildKeyboardHidReport(0, 0));
+      await this.withHeldReport(2, buildKeyboardHidReport(mod, mapped.usage), buildKeyboardHidReport(0, 0),
+        () => sleep(16));
       await sleep(16);
     }
   }
@@ -503,6 +522,10 @@ export class MacosBleHidService {
       action === 'down'
         ? buildKeyboardHidReport(mapped.modifiers, mapped.usage)
         : buildKeyboardHidReport(0, 0);
-    return this.enqueue(() => this.sendHid(2, report));
+    return this.enqueue(async () => {
+      if (action === 'down') return this.sendHid(2, report);
+      await this.releaseReport(2, report);
+      return true;
+    });
   }
 }

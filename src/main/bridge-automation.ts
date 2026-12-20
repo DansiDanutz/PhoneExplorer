@@ -105,6 +105,7 @@ function direction(value: unknown): Direction {
 }
 
 export interface AutomationRoutes {
+  beginRun(key: string): void;
   handle(path: string, input: Record<string, unknown>): Promise<Record<string, unknown>>;
 }
 
@@ -229,6 +230,10 @@ export function createAutomationRoutes(manager: DeviceManager): AutomationRoutes
   };
 
   return {
+    beginRun(key) {
+      automations.delete(key);
+      if (refsDevice === key) refsDevice = null;
+    },
     handle(path, input) {
       if (pending > MAX_PENDING) {
         return Promise.reject(

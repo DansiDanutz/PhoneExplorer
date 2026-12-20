@@ -10,7 +10,7 @@ import {
 } from '../shared/mirror-keys';
 import type { AirPlayStatus, KeyAction, MirrorCaptureResponse } from '../shared/types';
 import { AirPlayReceiver } from './services/airplay-receiver';
-import { ESP32_MAX_ABS, Esp32HidClient, Esp32VideoStream } from './services/esp32-ios';
+import { ESP32_MAX_ABS, Esp32HidClient, Esp32VideoStream, relativePointerDelta } from './services/esp32-ios';
 import type { DeviceManager } from './services/manager';
 import { parseMirrorInput } from './services/mirror-input';
 import { ScrcpyMirror } from './services/scrcpy-mirror';
@@ -161,7 +161,7 @@ export function registerMirrorIpc({ manager, getWindow }: MirrorIpcOptions): Mir
     ]);
   };
 
-  const processIosMirrorInput = async (input: MirrorInput): Promise<void> => {
+  const processIosMirrorInput = async (input: MirrorInput, receivedAt: number): Promise<void> => {
     if (activeBackend === 'esp32' && activeEsp32Hid) {
       if (input.type === 'pointer') {
         if (input.action === 'hover') return;
@@ -177,10 +177,12 @@ export function registerMirrorIpc({ manager, getWindow }: MirrorIpcOptions): Mir
             const ay = Math.round(Math.max(0, Math.min(1, input.y)) * ESP32_MAX_ABS);
             await activeEsp32Hid.sendCommand(`abs ${ax} ${ay}`);
           } else if (activeEsp32Pointer) {
-            const dx = Math.round((input.x - activeEsp32Pointer.x) * 320);
-            const dy = Math.round((input.y - activeEsp32Pointer.y) * 320);
-            activeEsp32Pointer = { x: input.x, y: input.y };
-            if (dx || dy) await activeEsp32Hid.sendCommand(`move ${dx} ${dy}`);
+            const dx = relativePointerDelta(activeEsp32Pointer.x, input.x);
+            const dy = relativePointerDelta(activeEsp32Pointer.y, input.y);
+            if (dx || dy) {
+              await activeEsp32Hid.sendCommand(`move ${dx} ${dy}`);
+              activeEsp32Pointer = { x: input.x, y: input.y };
+            }
           }
           return;
         }
@@ -222,14 +224,14 @@ export function registerMirrorIpc({ manager, getWindow }: MirrorIpcOptions): Mir
       const logical = manager.iosLogicalSize(activeDeviceId);
       if (input.type === 'pointer') {
         if (input.action === 'down') {
-          airplayDownAt = { x: input.x, y: input.y, ts: Date.now() };
+          airplayDownAt = { x: input.x, y: input.y, ts: receivedAt };
           return;
         }
         if (input.action === 'up' && airplayDownAt) {
           const start = airplayDownAt;
           airplayDownAt = null;
           const dist = Math.hypot(input.x - start.x, input.y - start.y);
-          const elapsed = Date.now() - start.ts;
+          const elapsed = Math.round(receivedAt - start.ts);
           if (dist > 0.03) {
             if (bleReady) await ble.swipe(start.x, start.y, input.x, input.y, Math.max(180, elapsed));
             else if (serial && ios.canTap) {
@@ -298,9 +300,10 @@ export function registerMirrorIpc({ manager, getWindow }: MirrorIpcOptions): Mir
   };
   let inputQueue: Promise<void> = Promise.resolve();
   const handleIosMirrorInput = (input: MirrorInput): Promise<void> => {
+    const receivedAt = performance.now();
     const session = inputGeneration;
     const next = inputQueue.then(() => {
-      if (session === inputGeneration) return processIosMirrorInput(input);
+      if (session === inputGeneration) return processIosMirrorInput(input, receivedAt);
     });
     inputQueue = next.catch(() => undefined);
     return next;

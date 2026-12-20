@@ -112,6 +112,8 @@ Set `PHONEEXPLORER_BRIDGE_FILE` only when the bridge file lives elsewhere.
 | `phone_remote_disable` | write | Turn off Tailscale Serve HTTPS proxying and revoke active tokens |
 | `phone_remote_rotate_token` | write | Rotate the Tailscale Remote MCP bearer token without stopping Serve |
 
+After verifying the previous transaction, a local operator can start an independent run with `POST /v1/automation/new-run`, the local bridge token and a JSON body containing `deviceId`. This clears submission history and cached selectors for that phone. Switching phones preserves each phone’s history.
+
 Use the optional `deviceId` on supported tools to target a specific phone. Guarded selector, flow and vision actions check for rapid duplicate submissions and require `confirmMoney: true` for recognized payment controls in every safety mode. Raw coordinates such as `phone_tap` bypass these checks. Inspect the screen and confirm the target before using them.
 
 See [AUTOMATION.md](AUTOMATION.md) for selectors and flows, and [AUDIT.md](AUDIT.md) for CDP diagnostics, looped audits, Library handoffs, and Local Vision.

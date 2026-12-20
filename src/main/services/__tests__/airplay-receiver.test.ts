@@ -58,7 +58,7 @@ process.stdout.write(Buffer.concat([sps, pps, idr]));
     expect(receiver.active).toBe(false);
   });
 
-  it('reads the UxPlay dump FIFO and cleans up after failed launches', async () => {
+  it.skipIf(process.platform === 'win32')('reads the UxPlay dump FIFO and cleans up after failed launches', async () => {
     const dir = await fs.mkdtemp(join(tmpdir(), 'pe-uxplay-'));
     tempDirs.push(dir);
     const bin = join(dir, 'uxplay');

@@ -8,6 +8,7 @@ import {
   Esp32VideoStream,
   H264_CODEC_ID,
   androidKeyToEsp32Command,
+  relativePointerDelta,
 } from '../esp32-ios';
 
 describe('AnnexBNalSplitter', () => {
@@ -126,4 +127,11 @@ describe('Esp32HidClient & Esp32VideoStream', () => {
       server.close();
     }
   });
+});
+
+it('preserves fractional pointer movement across small drag steps', () => {
+  let total = 0;
+  for (let n = 200; n < 300; n++) total += relativePointerDelta(n / 1000, (n + 1) / 1000);
+  expect(total).toBe(32);
+  expect(total).toBe(relativePointerDelta(0.2, 0.3));
 });

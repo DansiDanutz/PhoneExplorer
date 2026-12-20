@@ -172,6 +172,7 @@ describe('LocalVisionGrounder', () => {
 
   it('supports opt-in BYOK OpenAI-compatible vision endpoints and refuses missing keys', async () => {
     const grounder = new LocalVisionGrounder({
+      apiKey: '',
       fetchImpl: async () =>
         new Response(
           JSON.stringify({
@@ -220,6 +221,11 @@ describe('LocalVisionGrounder', () => {
     });
     expect(res.found).toBe(true);
     expect(res.pixel).toEqual({ x: 540, y: 1800 });
+    const local = await grounder.ground({
+      goal: 'Continue', imageBase64: 'ZmFrZQ==', width: 1080, height: 2400,
+      provider: 'openai-compatible', apiUrl: 'http://localhost:1234/v1',
+    });
+    expect(local.found).toBe(true);
     expect(res.model).toBe('gpt-4o-mini');
   });
 

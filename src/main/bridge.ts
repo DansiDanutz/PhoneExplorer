@@ -204,12 +204,30 @@ export async function startMcpBridge({ manager }: BridgeOptions): Promise<Bridge
   const audit = createAuditRoutes(manager);
 
   // Device selection is shared by REST and HTTP MCP. Hold it until the action settles.
-  let pending = Promise.resolve();
-  const dispatchRoute = (...args: Parameters<typeof runRoute>) => {
-    if (args[0] !== 'POST') return runRoute(...args);
-    const result = pending.then(() => runRoute(...args));
-    pending = result.then(() => undefined, () => undefined);
-    return result;
+  const serialQueue = () => {
+    let tail = Promise.resolve();
+    let pending = 0;
+    return <T>(run: () => Promise<T>): Promise<T> => {
+      if (pending >= 5) {
+        return Promise.reject(new BridgeRequestError('The bridge is busy. Retry shortly.', 409));
+      }
+      pending++;
+      const result = tail.then(run).finally(() => { pending--; });
+      tail = result.then(() => undefined, () => undefined);
+      return result;
+    };
+  };
+  const devices = serialQueue();
+  const management = serialQueue();
+  const dispatchRoute = (remoteToken: string | null, ...args: Parameters<typeof runRoute>) => {
+    const run = () => {
+      if (remoteToken !== null && !manager.verifyRemoteToken(remoteToken)) {
+        throw new BridgeRequestError('Remote access expired or was revoked.', 401);
+      }
+      return runRoute(...args);
+    };
+    if (args[0] !== 'POST') return run();
+    return args[1].startsWith('/v1/remote/') ? management(run) : devices(run);
   };
 
   const runRoute = async (
@@ -277,6 +295,15 @@ export async function startMcpBridge({ manager }: BridgeOptions): Promise<Bridge
 
     if (method !== 'POST') return null;
 
+    if (path === '/v1/automation/new-run') {
+      const id = text(input.deviceId, 'deviceId', 200);
+      await manager.resolveTargetDevice(id);
+      const key = manager.activeDeviceKey();
+      if (!key) throw new BridgeRequestError('Select an online phone.', 409);
+      await manager.beginVisionRun(id);
+      automation.beginRun(key);
+      return { ok: true };
+    }
     if (path === '/v1/select') {
       const id = text(input.id, 'id', 200);
       await manager.resolveTargetDevice(id);
@@ -391,8 +418,8 @@ export async function startMcpBridge({ manager }: BridgeOptions): Promise<Bridge
       const path = route(url.pathname);
       const method = req.method ?? 'GET';
 
-      if (!local && path.startsWith('/v1/remote/')) {
-        fail(res, 403, 'Remote access settings require the local bridge token.');
+      if (!local && (path.startsWith('/v1/remote/') || path === '/v1/automation/new-run')) {
+        fail(res, 403, 'This operation requires the local bridge token.');
         return;
       }
       if (method !== 'GET' && method !== 'POST') {
@@ -403,14 +430,14 @@ export async function startMcpBridge({ manager }: BridgeOptions): Promise<Bridge
 
       if (method === 'POST' && path === '/mcp') {
         const mcpResult = await handleHttpMcpMessage(async (m, p, bodyArg, queryArg) => {
-          if (!local && p.startsWith('/v1/remote/')) {
-            throw new BridgeRequestError('Remote access settings require the local bridge token.', 403);
+          if (!local && (p.startsWith('/v1/remote/') || p === '/v1/automation/new-run')) {
+            throw new BridgeRequestError('This operation requires the local bridge token.', 403);
           }
           const targetUrl = new URL(`http://127.0.0.1${p}`);
           if (queryArg) {
             for (const [k, v] of Object.entries(queryArg)) targetUrl.searchParams.set(k, v);
           }
-          const payload = await dispatchRoute(m, p, targetUrl, bodyArg ?? {});
+          const payload = await dispatchRoute(local ? null : supplied, m, p, targetUrl, bodyArg ?? {});
           if (!payload) throw new Error(`Unknown bridge endpoint: ${p}`);
           return payload;
         }, input);
@@ -423,7 +450,7 @@ export async function startMcpBridge({ manager }: BridgeOptions): Promise<Bridge
         return;
       }
 
-      const payload = await dispatchRoute(method, path, url, input);
+      const payload = await dispatchRoute(local ? null : supplied, method, path, url, input);
       if (!payload) {
         fail(res, method === 'GET' ? 405 : 404, 'Unknown bridge endpoint.');
         return;

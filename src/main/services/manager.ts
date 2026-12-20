@@ -2326,6 +2326,18 @@ export class DeviceManager {
     return await this.visionGrounder.status();
   }
 
+  beginVisionRun(target: string): Promise<void> {
+    const run = this.visionQueue.then(() => {
+      const device = this.activeOnlinePhone();
+      if (device.id !== target && device.serial !== target) {
+        throw new BridgeRequestError('Vision target changed.', 409);
+      }
+      this.visionGuards.delete(device.id);
+    });
+    this.visionQueue = run.catch(() => undefined);
+    return run;
+  }
+
   visionGround(input: VisionGroundRequest): Promise<VisionGroundResult> {
     const target = this.activeId;
     const run = this.visionQueue.then(() => {

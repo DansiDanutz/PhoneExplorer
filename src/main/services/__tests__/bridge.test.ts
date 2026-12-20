@@ -169,6 +169,57 @@ describe('MCP bridge', () => {
     await expect(stat(join(dir, 'mcp-bridge.json'))).rejects.toThrow();
   });
 
+  it('revokes remote access while a device operation is blocked and bounds waiting work', async () => {
+    let release!: () => void;
+    const blocked = new Promise<void>(resolve => { release = resolve; });
+    const tap = vi.fn(() => blocked);
+    const devices = { ...manager, tap, remoteDisable: async () => ({ enabled: false }) } as unknown as DeviceManager;
+    handle = await startMcpBridge({ manager: devices });
+    const requests = Array.from({ length: 6 }, () => post('/v1/tap', { x: 0.1, y: 0.2 }));
+    try {
+      await vi.waitFor(() => expect(tap).toHaveBeenCalledOnce());
+      const timeout = new Promise<null>(resolve => setTimeout(() => resolve(null), 800));
+      expect((await Promise.race([post('/v1/remote/disable', {}), timeout]))?.status).toBe(200);
+      expect((await Promise.race([...requests, timeout]))?.status).toBe(409);
+    } finally {
+      release();
+      await Promise.all(requests);
+    }
+    expect(tap).toHaveBeenCalledTimes(5);
+    expect((await post('/v1/tap', { x: 0.1, y: 0.2 })).status).toBe(200);
+  });
+
+  it('drops queued actions when a remote token is revoked', async () => {
+    let release!: () => void;
+    let valid = true;
+    const blocked = new Promise<void>(resolve => { release = resolve; });
+    const tap = vi.fn(() => blocked);
+    const devices = { ...manager, tap, verifyRemoteToken: () => valid,
+      remoteDisable: async () => { valid = false; return { enabled: false }; },
+    } as unknown as DeviceManager;
+    handle = await startMcpBridge({ manager: devices });
+    const first = post('/v1/tap', { x: 0.1, y: 0.2 });
+    await vi.waitFor(() => expect(tap).toHaveBeenCalledOnce());
+    const queued = post('/v1/tap', { x: 0.1, y: 0.2 }, 'remote-test');
+    try {
+      expect((await post('/v1/remote/disable', {})).status).toBe(200);
+    } finally { release(); }
+    await first;
+    expect((await queued).status).toBe(401);
+    expect(tap).toHaveBeenCalledOnce();
+  });
+
+  it('allows only local clients to start a new safety run for a named phone', async () => {
+    const beginVisionRun = vi.fn(async () => undefined);
+    const devices = { ...manager, beginVisionRun, activeDeviceKey: () => 'demo-android:demo' } as unknown as DeviceManager;
+    handle = await startMcpBridge({ manager: devices });
+    const url = '/v1/automation/new-run';
+    expect((await post(url, { deviceId: 'demo-android' }, 'remote-test')).status).toBe(403);
+    expect((await post(url, {})).status).toBe(400);
+    expect((await post(url, { deviceId: 'demo-android' })).status).toBe(200);
+    expect(beginVisionRun).toHaveBeenCalledExactlyOnceWith('demo-android');
+  });
+
   it('keeps target selection and tap together across concurrent requests', async () => {
     let selected = '';
     const taps: string[] = [];

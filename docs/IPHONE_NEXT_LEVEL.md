@@ -16,7 +16,7 @@ PhoneExplorer v0.4.0 upgrades real iPhone support beyond slow USB `idevicescreen
 
 Relative mouse HID deltas scale exponentially under iOS pointer acceleration. `src/main/services/ios-pointer.ts` provides a pure-TypeScript linear calibration model (`IosPointerCalibrator`) that maps normalized `[0..1]` taps/swipes using home-corner reset + step-clamped deltas without needing fixed phone screen coordinates.
 
-After pairing, select the connected iPhone in PhoneExplorer. In Settings, choose **Link paired BLE input to** and verify the phone name. Only one Bluetooth subscriber can be linked at a time. Repeat this step after a disconnect.
+After pairing, select the connected iPhone in PhoneExplorer. Open **Connect a phone**, choose **Link paired BLE input to** and verify the phone name. Only one Bluetooth subscriber can be linked at a time. Repeat this step after a disconnect.
 
 ## 3. Optional External AirPlay Screen Mirror
 

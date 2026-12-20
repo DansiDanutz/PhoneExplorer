@@ -225,8 +225,8 @@ export class PhoneAutomation {
     const entries = target.source === 'ocr' || (target.source === 'snapshot' &&
       this.lastSnapshot.some(entry => entry.role === 'OcrText'))
       ? (await this.driver.ocrScreen()).map(box => ({ label: box.text, center: box.center }))
-      : buildSnapshot(await this.driver.dumpUi(), { includeAll: true, limit: 20 });
-    return entries.slice(0, 20)
+      : buildSnapshot(await this.driver.dumpUi(), { limit: MATCH_LIMIT });
+    return entries
       .map(entry => `${entry.label}@${entry.center.x.toFixed(2)},${entry.center.y.toFixed(2)}`)
       .join('|') || `${target.label}@${target.center.x.toFixed(2)},${target.center.y.toFixed(2)}`;
   }

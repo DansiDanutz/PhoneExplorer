@@ -211,6 +211,10 @@ export class AnnexBNalSplitter {
  * protocol (`ping`, `home`, `move`, `abs`, `press`, `release`, `click`,
  * `scroll`, `type`, `key`, `homescreen`, `reset`).
  */
+export function relativePointerDelta(from: number, to: number): number {
+  return Math.round(clamp01(to) * 320) - Math.round(clamp01(from) * 320);
+}
+
 export class Esp32HidClient {
   private queue: Promise<unknown> = Promise.resolve();
   private relCursor = { x: 0, y: 0 };
@@ -332,10 +336,12 @@ export class Esp32HidClient {
       if (this.config.pointerMode === 'abs') {
         await this.sendCommand(`abs ${Math.round(px * ESP32_MAX_ABS)} ${Math.round(py * ESP32_MAX_ABS)}`);
       } else {
-        const dx = Math.round((px - this.relCursor.x) * 320);
-        const dy = Math.round((py - this.relCursor.y) * 320);
-        this.relCursor = { x: px, y: py };
-        if (dx !== 0 || dy !== 0) await this.sendCommand(`move ${dx} ${dy}`);
+        const dx = relativePointerDelta(this.relCursor.x, px);
+        const dy = relativePointerDelta(this.relCursor.y, py);
+        if (dx !== 0 || dy !== 0) {
+          await this.sendCommand(`move ${dx} ${dy}`);
+          this.relCursor = { x: px, y: py };
+        }
       }
     }
     await this.sendCommand('release');
