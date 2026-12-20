@@ -15,6 +15,7 @@
     "test": "vitest run",
     "dist": "electron-vite build && electron-builder",
     "dist:dir": "electron-vite build && electron-builder --dir",
+    "notarize:dmg": "bash scripts/notarize-dmg.sh",
     "shot": "electron-vite build && electron . --demo --screenshot .shots/app.png --screenshot-delay 1800",
     "e2e": "npm run build && node scripts/e2e.mjs",
     "e2e:models": "npm run build && node scripts/e2e-models.mjs",

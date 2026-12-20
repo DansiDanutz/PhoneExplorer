@@ -397,11 +397,14 @@ npm run smoke:automation # device-only: snapshot, tap, flow on a real Android ph
 npm run showcase     # regenerate docs/showcase screenshots
 npm run icon        # rebuild build/icon.png + icon.icns
 npm run dist        # electron-builder: dmg + zip (macOS)
+npm run notarize:dmg # sign + notarize + staple the built DMG (same APPLE_* env)
 ```
 
 Mac builds use the hardened runtime and are notarized when an App Store Connect API key
 is in the environment: `APPLE_API_KEY` (path to the `.p8`), `APPLE_API_KEY_ID` and
-`APPLE_API_ISSUER`. Without them the app is signed but not notarized.
+`APPLE_API_ISSUER`. Without them the app is signed but not notarized. electron-builder
+notarizes and staples the `.app`; run `npm run notarize:dmg` afterwards to sign, notarize
+and staple the DMG itself, so `spctl` also accepts the download.
 
 ### Testing strategy
 
