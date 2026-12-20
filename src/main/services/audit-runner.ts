@@ -315,7 +315,7 @@ export function scoreAuditReport(
   const uiFlow = required.length > 0 ? clampScore((10 * requiredPassed) / required.length) : 10;
 
   let cdpHealth: number | null = null;
-  let failedRequests: CdpFailedRequest[] = [];
+  const failedRequests: CdpFailedRequest[] = [];
   let ignoredFailedRequests = 0;
   let webSocketErrors = 0;
 

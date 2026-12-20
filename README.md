@@ -199,7 +199,7 @@ demo screen with a Back button instead of being dead artwork.
 
 ## Quick start
 
-Requirements: **Node 20+**, **macOS 13+** (primary target), or Windows/Linux for the
+Requirements: **Node 22.18+**, **macOS 13+** (primary target), or Windows/Linux for the
 Android path. A phone is optional.
 
 ```bash
@@ -359,8 +359,13 @@ Open-source survey and design rationale: [docs/RESEARCH.md](docs/RESEARCH.md).
 - CSP allows local scripts, data images and the dev server only.
 - External navigation is denied and handed to the system browser.
 - No telemetry, no accounts, no network services of our own. Everything is local.
-- The only outbound requests are the store pages you explicitly open (and the optional
-  links in Settings).
+- The only outbound requests are the store pages you explicitly open, the optional links
+  in Settings, and a notify-only update check: once per launch (cached for 6 h) the
+  packaged app asks `api.github.com` for the latest GitHub release. It never downloads or
+  installs anything; set `PHONEEXPLORER_DISABLE_UPDATE_CHECK=1` to turn it off.
+- Local services are contacted only when you use the features that need them: Ollama
+  (`127.0.0.1:11434`) for vision grounding, Laya (`127.0.0.1:31419`) for app choices and
+  an ARTEMIS daemon (`127.0.0.1:8000`) when running ARTEMIS tasks.
 
 ---
 
@@ -377,6 +382,7 @@ three harness configs, the phone tools, proxied `desktop_*` tools and the securi
 npm run dev         # electron-vite dev server + Electron
 npm run build       # build main, preload and renderer
 npm run typecheck   # strict TS across all three targets
+npm run lint        # ESLint (TypeScript, React hooks, MCP/scripts)
 npm test            # unit + scene rendering tests
 npm run e2e          # Playwright: demo install → open → iPhone → settings
 npm run e2e:models   # model search, custom profile, defaults, delete
@@ -391,11 +397,14 @@ npm run smoke:automation # device-only: snapshot, tap, flow on a real Android ph
 npm run showcase     # regenerate docs/showcase screenshots
 npm run icon        # rebuild build/icon.png + icon.icns
 npm run dist        # electron-builder: dmg + zip (macOS)
+npm run notarize:dmg # sign + notarize + staple the built DMG (same APPLE_* env)
 ```
 
 Mac builds use the hardened runtime and are notarized when an App Store Connect API key
 is in the environment: `APPLE_API_KEY` (path to the `.p8`), `APPLE_API_KEY_ID` and
-`APPLE_API_ISSUER`. Without them the app is signed but not notarized.
+`APPLE_API_ISSUER`. Without them the app is signed but not notarized. electron-builder
+notarizes and staples the `.app`; run `npm run notarize:dmg` afterwards to sign, notarize
+and staple the DMG itself, so `spctl` also accepts the download.
 
 ### Testing strategy
 
@@ -404,6 +413,8 @@ is in the environment: `APPLE_API_KEY` (path to the `.p8`), `APPLE_API_KEY_ID` a
   with `xmllint` in development.
 - **Demo E2E** drives the real renderer with Playwright: connect, store, install, open,
   iPhone switch, app sheet, QR, focus mode, settings and connect sheet.
+- **Device isolation:** the demo E2E suites set `PHONEEXPLORER_DISABLE_ADB=1` and
+  `PHONEEXPLORER_DISABLE_IOS=1`, so a USB phone can stay plugged in while they run.
 - **Model E2E** searches the catalog, switches hardware, creates a custom model, sets both
   platform defaults, verifies persistence and deletes the custom profile.
 - **Gesture E2E** checks the guide, right-click Back, wheel-scroll, pinch fallback and

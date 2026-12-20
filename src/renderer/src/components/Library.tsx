@@ -19,21 +19,34 @@ function shotDate(ts: number): string {
 }
 
 export function Library({ actions, onDiscover }: LibraryProps): ReactElement {
+  const pageSize = 120;
   const [items, setItems] = useState<Screenshot[] | null>(null);
   const [viewer, setViewer] = useState<Screenshot | null>(null);
   const [fullImage, setFullImage] = useState('');
   const [folder, setFolder] = useState('');
   const [loading, setLoading] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   const load = async (): Promise<void> => {
     setLoading(true);
     const [next, dir] = await Promise.all([
-      actions.listScreenshots(),
+      actions.listScreenshots({ limit: pageSize }),
       actions.getScreenshotsFolder(),
     ]);
     setItems(next);
+    setHasMore(next.length >= pageSize);
     setFolder(dir);
     setLoading(false);
+  };
+
+  const loadMore = async (): Promise<void> => {
+    if (!items || loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    const next = await actions.listScreenshots({ offset: items.length, limit: pageSize });
+    setItems([...items, ...next]);
+    setHasMore(next.length >= pageSize);
+    setLoadingMore(false);
   };
 
   useEffect(() => {
@@ -71,7 +84,10 @@ export function Library({ actions, onDiscover }: LibraryProps): ReactElement {
           <div className="eyebrow">SCREEN LIBRARY</div>
           <h2>
             Screenshots
-            <span className="head-count">{items?.length ?? 0}</span>
+            <span className="head-count">
+              {items?.length ?? 0}
+              {hasMore ? '+' : ''}
+            </span>
           </h2>
         </div>
         <div className="row gap-6">
@@ -123,31 +139,45 @@ export function Library({ actions, onDiscover }: LibraryProps): ReactElement {
           </button>
         </div>
       ) : (
-        <div className="shot-grid">
-          {items.map((shot) => (
-            <button
-              type="button"
-              className="shot-card"
-              key={shot.id}
-              onClick={() => void open(shot)}
-              title={`${shot.name}\n${shot.path}`}
-            >
-              <span className="shot-thumb">
-                <img src={shot.thumbnail} alt={`Screenshot of ${shot.deviceName}`} />
-                <span className="shot-zoom" aria-hidden="true">
-                  <Icon name="zoom-in" size={13} />
+        <>
+          <div className="shot-grid">
+            {items.map((shot) => (
+              <button
+                type="button"
+                className="shot-card"
+                key={shot.id}
+                onClick={() => void open(shot)}
+                title={`${shot.name}\n${shot.path}`}
+              >
+                <span className="shot-thumb">
+                  <img src={shot.thumbnail} alt={`Screenshot of ${shot.deviceName}`} />
+                  <span className="shot-zoom" aria-hidden="true">
+                    <Icon name="zoom-in" size={13} />
+                  </span>
                 </span>
-              </span>
-              <span className="shot-copy">
-                <strong>{shot.deviceName}</strong>
-                <span>
-                  {shotDate(shot.createdAt)} · {shot.width}×{shot.height}
+                <span className="shot-copy">
+                  <strong>{shot.deviceName}</strong>
+                  <span>
+                    {shotDate(shot.createdAt)} · {shot.width}×{shot.height}
+                  </span>
+                  {shot.caption ? <span className="shot-caption">{shot.caption}</span> : null}
                 </span>
-                {shot.caption ? <span className="shot-caption">{shot.caption}</span> : null}
-              </span>
-            </button>
-          ))}
-        </div>
+              </button>
+            ))}
+          </div>
+          {hasMore ? (
+            <div className="row center gap-8 library-more">
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => void loadMore()}
+                disabled={loadingMore}
+              >
+                {loadingMore ? 'Loading…' : 'Load older screenshots'}
+              </button>
+            </div>
+          ) : null}
+        </>
       )}
 
       {viewer ? (

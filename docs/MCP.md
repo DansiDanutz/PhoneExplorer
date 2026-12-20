@@ -16,8 +16,13 @@ Open PhoneExplorer normally. The bridge starts with the app and writes:
 ~/Library/Application Support/PhoneExplorer/mcp-bridge.json
 ```
 
+On Windows the file is `%APPDATA%\PhoneExplorer\mcp-bridge.json`; on Linux it is
+`~/.config/PhoneExplorer/mcp-bridge.json`. Set `PHONEEXPLORER_BRIDGE_FILE` to point the
+server somewhere else.
+
 The file contains the loopback port and a one-time bearer token. It is written
-with mode `0600` and removed on quit.
+with mode `0600` and removed on quit. The server ignores bridge files whose `pid` is no
+longer alive.
 
 ## Register the server
 
@@ -110,7 +115,9 @@ index as the UI. Artefacts are written under `Artefacts/<YYYY-MM-DD>/`.
 ## Security
 
 - Loopback only; the server rejects non-local socket addresses.
-- Every request needs the bearer token from `mcp-bridge.json`.
+- Every request needs the bearer token from `mcp-bridge.json`, compared in constant time.
+- Validation failures return HTTP 400/409 (bad body, package, key, selector or `outputDir`),
+  unknown endpoints 404 and unexpected failures 500, so MCP clients see the real cause.
 - No arbitrary shell tool is exposed.
 - Coordinates are normalized and bounded.
 - Package names and keys are allowlisted.
@@ -119,6 +126,12 @@ index as the UI. Artefacts are written under `Artefacts/<YYYY-MM-DD>/`.
 - Flows are validated before any step runs: unknown commands, non-allowlisted
   keys, malformed package names and `file:`/`content:`/`intent:`/`javascript:`
   URLs are rejected. Automation calls are serialized per phone.
+- `phone_audit_run` uses the in-app audit runtime by default: `spec.backendCommand` is
+  ignored unless the app runs with `PHONEEXPLORER_ALLOW_AUDIT_BACKEND=1`, and an explicit
+  `skipBackend: false` with a `backendCommand` is rejected without it.
+- `outputDir` must resolve inside the system temp directory or the PhoneExplorer
+  `Artefacts` folder (symlinks are canonicalized first).
+- `phone_list_screenshots` pages the Library with `limit` (1–400, default 120) and `offset`.
 
 ## Remote clients
 
@@ -136,18 +149,15 @@ npm run e2e:mcp
 This launches the app with an isolated data directory, starts the MCP server,
 initializes the protocol, lists tools and calls `phone_status`.
 
-## Confirmed status on this machine
+## Verified clients
 
-- Claude Desktop: **connected**, `phoneexplorer` loaded with **35 phone tools** (plus `agent-desktop` tools when installed).
-- Claude Code: configs and `.mcp.json` are registered. Claude Code 2.1.322's
-  stdio `server/discover` probe is the blocker; `MCP_PROTOCOL_NEGOTIATION=legacy`
-  is set in `~/.claude/settings.json`. Restart Claude Code after changing it.
-  In this environment headless `claude -p` still stalled even with an official
-  SDK test server, so Claude Desktop is the confirmed working path.
-- Codex: `phoneexplorer` is present and enabled in
-  `~/.codex/config.toml`; `codex mcp get phoneexplorer` resolves it.
-- Generic MCP clients: server validated with the official MCP SDK client
-  (`tools: 15`).
+- Claude Code: the project `.mcp.json` starts `mcp/server.mjs` with `node` from the
+  repository root; no machine-specific paths are required.
+- Codex: add the `[mcp_servers.phoneexplorer]` block shown above.
+- Generic MCP clients: `npm run e2e:mcp` initializes the protocol, lists **35 phone
+  tools** and calls `phone_status`; `agent-desktop` tools are added on top when installed.
+- If a client sends an MCP `server/discover` probe and stalls, set
+  `MCP_PROTOCOL_NEGOTIATION=legacy` for that client.
 
 ## agent-desktop integration
 
@@ -172,12 +182,11 @@ The server looks for `agent-desktop` in `AGENT_DESKTOP_BIN`,
 `~/.npm-global/bin`, `/opt/homebrew/bin`, and `/usr/local/bin`. If it is not
 available, the phone tools still work and the desktop tools are simply absent.
 
-On this machine the integration was verified with:
+When `agent-desktop` is connected the tool list grows accordingly, for example:
 
 ```text
 agent-desktop connected (67 tools)
-phoneexplorer tools: 82 (15 phone + 67 desktop)
-desktop_status: accessibility granted, screen recording granted
+phoneexplorer tools: 102 (35 phone + 67 desktop)
 ```
 
 Desktop automation can read private app content and act on any accessible app.

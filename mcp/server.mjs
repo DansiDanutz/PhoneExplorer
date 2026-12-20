@@ -10,7 +10,7 @@ import { automationTools, callAutomationTool } from './automation-tools.mjs';
 import { auditTools, callAuditTool } from './audit-tools.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-let SERVER_VERSION = '0.3.1';
+let SERVER_VERSION = '0.3.2';
 try {
   const pkg = JSON.parse(readFileSync(join(here, '..', 'package.json'), 'utf8'));
   if (typeof pkg?.version === 'string' && pkg.version.trim()) SERVER_VERSION = pkg.version.trim();
@@ -20,8 +20,11 @@ try {
 const bridgeCandidates = [
   process.env.PHONEEXPLORER_BRIDGE_FILE,
   process.env.PHONEEXPLORER_DATA_DIR ? join(process.env.PHONEEXPLORER_DATA_DIR, 'mcp-bridge.json') : null,
+  process.env.APPDATA ? join(process.env.APPDATA, 'PhoneExplorer', 'mcp-bridge.json') : null,
   join(homedir(), 'Library', 'Application Support', 'PhoneExplorer', 'mcp-bridge.json'),
   join(homedir(), 'Library', 'Application Support', 'phoneexplorer', 'mcp-bridge.json'),
+  join(homedir(), '.config', 'PhoneExplorer', 'mcp-bridge.json'),
+  join(homedir(), '.config', 'phoneexplorer', 'mcp-bridge.json'),
   join(here, '..', '.data', 'electron-userdata', 'mcp-bridge.json'),
 ].filter(Boolean);
 
@@ -128,7 +131,6 @@ async function startAgentDesktop() {
       });
       const pending = new Map();
       let seq = 0;
-      let buffer = '';
       const rl = readline.createInterface({ input: child.stdout });
       rl.on('line', (line) => {
         try {
@@ -300,8 +302,15 @@ const localTools = [
   },
   {
     name: 'phone_list_screenshots',
-    description: 'List screenshots in the PhoneExplorer Library with their ids, captions, dates and paths.',
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    description: 'List screenshots in the PhoneExplorer Library with their ids, captions, dates and paths. Returns the newest page; pass offset to page through older captures.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        limit: { type: 'number', minimum: 1, maximum: 400, description: 'Page size (default 120).' },
+        offset: { type: 'number', minimum: 0, description: 'Entries to skip for the next page.' },
+      },
+      additionalProperties: false,
+    },
     annotations: { readOnlyHint: true },
   },
   {
@@ -389,7 +398,11 @@ async function callTool(name, args) {
     case 'phone_dump_ui':
       return textResult(await bridgeRequest('POST', '/v1/ui', {}));
     case 'phone_list_screenshots': {
-      const payload = await bridgeRequest('GET', '/v1/screenshots');
+      const query = new URLSearchParams();
+      if (args?.limit !== undefined) query.set('limit', String(args.limit));
+      if (args?.offset !== undefined) query.set('offset', String(args.offset));
+      const suffix = query.size ? `?${query}` : '';
+      const payload = await bridgeRequest('GET', `/v1/screenshots${suffix}`);
       return textResult({
         screenshots: payload.screenshots.map(({ thumbnail: _thumbnail, ...shot }) => shot),
       });

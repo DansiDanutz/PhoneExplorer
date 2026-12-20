@@ -14,6 +14,7 @@ import type {
   NewPhoneModel,
   PhonePlatform,
   Screenshot,
+  ScreenshotListOptions,
   ScreenshotRequest,
   Settings,
 } from '@shared/types';
@@ -59,7 +60,7 @@ export interface PhoneActions {
   getArtefact: () => Promise<ArtefactDocument | null>;
   openArtefact: () => Promise<void>;
   revealArtefact: () => Promise<void>;
-  listScreenshots: () => Promise<Screenshot[]>;
+  listScreenshots: (options?: ScreenshotListOptions) => Promise<Screenshot[]>;
   getScreenshotsFolder: () => Promise<string>;
   loadScreenshot: (id: string) => Promise<string>;
   deleteScreenshot: (id: string) => Promise<void>;
@@ -303,9 +304,9 @@ export function usePhone(): {
     openArtefact: () => window.phone.openArtefact().catch(fail('Could not open Artefacts')),
     revealArtefact: () =>
       window.phone.revealArtefact().catch(fail('Could not reveal Artefacts')),
-    listScreenshots: async () => {
+    listScreenshots: async (options) => {
       try {
-        return await window.phone.listScreenshots();
+        return await window.phone.listScreenshots(options);
       } catch (error) {
         fail('Could not load screenshots')(error);
         return [];

@@ -197,7 +197,11 @@ The main process writes `PhoneExplorer-YYYY-MM-DD-HH-MM-SS-SSS.png` into
 `~/Pictures/PhoneExplorer` (falling back to `<userData>/screenshots` when macOS or a
 sandbox blocks Pictures). A small `index.json` stores device name, platform, timestamp and
 dimensions; `listScreenshots()` scans the PNGs and merges that metadata, so files copied
-into the folder also appear. The Library tab gets 180 px thumbnails, opens the full PNG in
+into the folder also appear. The Library pages through captures 120 at a time (`offset` /
+`limit`, max 400) and caches thumbnails, so a folder with thousands of files stays fast.
+Settings → Screenshot Library can automatically delete screenshots, recording frames and
+recordings older than 30 days, 90 days or 1 year (off by default; `0` keeps everything).
+The Library tab gets 180 px thumbnails, opens the full PNG in
 a modal, reveals it in Finder, or deletes both the file and its index entry. File IDs are
 validated as a single `.png` basename to prevent path traversal.
 
@@ -316,8 +320,12 @@ demo platform, reduce motion. Settings are clamped on load and saved on change.
   design system uses React inline styles; scripts are self only.
 - `setWindowOpenHandler` and `will-navigate` deny in-app navigation and hand HTTP(S) to the
   system browser.
-- External store links are the only outbound traffic initiated by the app. No analytics,
+- Outbound traffic is limited to store pages you open, the optional links in Settings and a
+  notify-only GitHub release check (`api.github.com`, at most once per 6 h, never downloads
+  or installs; disable with `PHONEEXPLORER_DISABLE_UPDATE_CHECK=1`). No analytics,
   accounts, or background network services.
+- Local loopback services are optional and used only by their features: Ollama
+  (`127.0.0.1:11434`), Laya (`127.0.0.1:31419`) and ARTEMIS (`127.0.0.1:8000`).
 - QR codes are generated locally with `qrcode` (bundled into main at build time).
 - The scrcpy server is a vendored, unmodified Apache-2.0 binary; it is pushed to the phone
   only when an Android device is selected. It runs entirely over the USB/Wi-Fi ADB

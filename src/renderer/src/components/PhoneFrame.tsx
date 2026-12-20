@@ -187,10 +187,12 @@ export function PhoneFrame({
       }
     };
     element.addEventListener('wheel', onWheel, { passive: false });
+    const scroll = scrollAccum.current;
+    const pinch = pinchAccum.current;
     return () => {
       element.removeEventListener('wheel', onWheel);
-      if (scrollAccum.current.timer) window.clearTimeout(scrollAccum.current.timer);
-      if (pinchAccum.current.timer) window.clearTimeout(pinchAccum.current.timer);
+      if (scroll.timer) window.clearTimeout(scroll.timer);
+      if (pinch.timer) window.clearTimeout(pinch.timer);
     };
   }, []);
 
