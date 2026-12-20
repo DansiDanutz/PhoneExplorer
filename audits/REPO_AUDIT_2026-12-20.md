@@ -249,3 +249,32 @@ Notes:
 ### Final status
 
 All P1/P2 findings and the actionable P3 items are fixed and verified on the final tree (`npm run lint` clean, `npm run typecheck` clean, 25 test files / 177 tests, build, all six E2E suites + web preview with the real phone attached, audit CLI, MCP server, `npm audit --omit=dev` = 0, links, notarized app and DMG installed). Open items are product decisions only: the 100-star download gate (repo has 1 star), unmerged PR #18 (v0.4.0), tracked film media, and stale local branches.
+
+### Round 3 — final verification (2026-12-20, 06:10, clean tree at `36cabdb`)
+
+Re-ran every check from scratch on the committed tree; nothing changed since round 2.
+
+| Check | Result |
+|---|---|
+| `git status` | clean, branch `fix/audit-hardening` at `36cabdb` |
+| `npm run lint` | pass (0 problems) |
+| `npm run typecheck` | pass |
+| `npx vitest run` | pass: 25 files, 177 tests |
+| `npm run build` | pass |
+| `npm audit --omit=dev` | 0 vulnerabilities |
+| `npm audit` | 12 moderate, dev-only (unchanged, electron-builder transitive) |
+| `e2e` | pass, `E2E_OK PhoneExplorer` (demo devices only, Galaxy S24+ attached) |
+| `e2e-models` / `e2e-gestures` / `e2e-library` | pass |
+| `e2e-real` | pass, `REAL_E2E_OK` |
+| `e2e-mcp` | pass, `MCP_E2E_OK tools=110` |
+| `e2e-web-preview` | pass, iPhone WebKit at 440 CSS pixels |
+| `npm run audit -- --list 1` | pass, no warnings |
+| `.mcp.json` | `node ${CLAUDE_PROJECT_DIR:-.}/mcp/server.mjs`, no personal paths |
+| MCP server from repo root | `phoneexplorer 0.3.2`, 110 tools |
+| Installed app `/Users/davidai/Applications/PhoneExplorer.app` | `0.3.2`, asar `1dd7aed3…dae0` matches build, `codesign` valid, `spctl` accepted (Notarized Developer ID), `stapler` valid, running |
+| DMG `dist/PhoneExplorer-0.3.2-arm64.dmg` | `spctl -a -t open` accepted (Notarized Developer ID), `stapler` valid |
+| Live bridge (installed app) | pid alive, `401` without token, `200` with token (`version 0.3.2`), unknown POST `404` |
+| README relative links | 36 checked, 0 broken |
+| CI + builder YAML | parse OK |
+
+Conclusion: all fixable audit findings remain fixed and verified; only product decisions are open (100-star download gate, unmerged PR #18 / v0.4.0, tracked film media, stale local branches).
