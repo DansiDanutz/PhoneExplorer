@@ -1,5 +1,6 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, openSync, closeSync, mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type {
   ArtemisActiveTask,
@@ -14,7 +15,17 @@ import type {
 } from '../../shared/types';
 
 export const DEFAULT_ARTEMIS_URL = 'http://127.0.0.1:8000';
-export const DEFAULT_ARTEMIS_DIR = '/Volumes/XS1000/Work/artemis';
+
+function resolveDefaultArtemisDir(): string {
+  const candidates = [
+    join(homedir(), 'artemis'),
+    join(homedir(), 'Projects', 'artemis'),
+    '/Volumes/XS1000/Work/artemis',
+  ];
+  return candidates.find((candidate) => existsSync(candidate)) ?? candidates[0];
+}
+
+export const DEFAULT_ARTEMIS_DIR = resolveDefaultArtemisDir();
 
 export interface ArtemisClientOptions {
   baseUrl?: string;

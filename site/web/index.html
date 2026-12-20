@@ -5,23 +5,51 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PhoneExplorer — your phone, on your Mac. Live.</title>
   <meta name="description" content="PhoneExplorer mirrors your Android phone on your Mac at 60 fps, turns it into a 1920×1080 desktop, and lets AI agents test apps on it over MCP. Free and open source.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="PhoneExplorer">
   <meta property="og:title" content="PhoneExplorer — your phone, on your Mac. Live.">
   <meta property="og:description" content="A 60 fps live mirror, a 1920×1080 desktop mode and agent automation over MCP. Open source.">
   <meta property="og:url" content="https://phoneexplorerapp.vercel.app/">
   <meta property="og:image" content="https://phoneexplorerapp.vercel.app/assets/film-poster.jpg?v=4">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="720">
+  <meta property="og:image:alt" content="PhoneExplorer 60 fps live Android mirror and MCP agent automation on macOS">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="PhoneExplorer — your phone, on your Mac. Live.">
+  <meta name="twitter:description" content="A 60 fps live mirror, a 1920×1080 desktop mode and agent automation over MCP. Open source.">
+  <meta name="twitter:image" content="https://phoneexplorerapp.vercel.app/assets/film-poster.jpg?v=4">
   <link rel="canonical" href="https://phoneexplorerapp.vercel.app/">
   <meta name="theme-color" content="#07080a">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='14' y='4' width='36' height='56' rx='9' fill='%23d8ff63'/%3E%3Crect x='19' y='10' width='26' height='40' rx='4' fill='%2307080a'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
   <link rel="preload" as="image" href="/assets/phone-home.jpg" fetchpriority="high">
   <link rel="stylesheet" href="/styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "PhoneExplorer",
+    "operatingSystem": "macOS",
+    "applicationCategory": "DeveloperApplication",
+    "softwareVersion": "0.3.1",
+    "license": "https://opensource.org/licenses/MIT",
+    "url": "https://phoneexplorerapp.vercel.app/",
+    "downloadUrl": "https://github.com/DansiDanutz/PhoneExplorer/releases/latest",
+    "screenshot": "https://phoneexplorerapp.vercel.app/assets/live-mirror.webp",
+    "description": "PhoneExplorer mirrors your Android phone on your Mac at 60 fps, turns it into a 1920x1080 desktop, and lets AI agents test apps on it over MCP.",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    }
+  }
+  </script>
 </head>
 <body>
+  <a class="skip-link" href="#top">Skip to main content</a>
   <canvas id="stars" class="stars" aria-hidden="true"></canvas>
   <header class="nav">
     <a class="brand" href="#top" aria-label="PhoneExplorer home"><span class="brand-mark" aria-hidden="true"></span>PhoneExplorer</a>
@@ -48,7 +76,7 @@
           </a>
           <a class="btn btn-ghost" href="https://github.com/DansiDanutz/PhoneExplorer">Get it on GitHub</a>
         </div>
-        <p class="download-note" data-download-note>The notarized Mac download unlocks at 100 GitHub stars. <a href="https://github.com/DansiDanutz/PhoneExplorer/stargazers">Star the repo</a> to get there sooner.</p>
+        <p class="download-note" data-download-note aria-live="polite">The notarized Mac download unlocks at 100 GitHub stars. <a href="https://github.com/DansiDanutz/PhoneExplorer/stargazers">Star the repo</a> to get there sooner.</p>
         <ul class="download-trust" aria-label="About the Mac download"><li class="trust-key"><svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path fill="currentColor" d="M8 0l1.9 1.4 2.3-.2.8 2.2 2 1.2-.6 2.3.6 2.3-2 1.2-.8 2.2-2.3-.2L8 16l-1.9-1.4-2.3.2-.8-2.2-2-1.2.6-2.3L1 6.8l2-1.2.8-2.2 2.3.2zm-1.2 10.7l5-5-1.1-1.1-3.9 3.9-1.9-1.9-1.1 1.1z"/></svg>Notarized by Apple</li><li>Developer ID signed</li><li>Apple silicon</li><li>Opens with a double-click</li></ul>
         <dl class="hero-stats">
           <div><dt>Live mirror</dt><dd>58 fps</dd></div>
@@ -70,7 +98,7 @@
             <div class="phone-slab s2"></div><div class="phone-slab s1"></div>
             <div class="phone-back"></div>
             <div class="phone-front">
-              <img src="/assets/phone-home.jpg" width="540" height="1170" alt="">
+              <img src="/assets/phone-home.jpg" width="540" height="1170" fetchpriority="high" decoding="async" alt="">
               <div class="phone-glare"></div>
             </div>
           </div>
@@ -87,7 +115,7 @@
       </div>
       <div class="film-stage">
         <div class="film-frame reveal-3d">
-          <video src="/assets/film.mp4?v=4" poster="/assets/film-poster.jpg?v=4" width="1280" height="720" controls playsinline preload="metadata" aria-label="3-minute film: a real GrokBot and Pocketpals session in PhoneExplorer, then every feature, with music"></video>
+          <video src="/assets/film.mp4?v=4" poster="/assets/film-poster.jpg?v=4" width="1280" height="720" controls playsinline preload="none" aria-label="3-minute film: a real GrokBot and Pocketpals session in PhoneExplorer, then every feature, with music"></video>
         </div>
       </div>
       <ol class="loop" aria-label="Why it works for agents">
@@ -111,7 +139,7 @@
           <p>scrcpy streams H.264 from the phone and WebCodecs decodes it on the Mac's GPU. 58 frames a second, first frame in under a second, and every click, drag, wheel and key goes back over the same connection.</p>
           <ul class="ticks"><li>Click, drag and scroll</li><li>Type and paste from the Mac</li><li>Copy on the phone, paste on the Mac</li></ul>
         </div>
-        <figure class="feature-shot tilt-card"><img src="/assets/live-mirror.webp" width="1440" height="920" loading="lazy" alt="PhoneExplorer window showing the live mirror of an Android phone"></figure>
+        <figure class="feature-shot tilt-card"><img src="/assets/live-mirror.webp" width="1440" height="920" loading="lazy" decoding="async" alt="PhoneExplorer window showing the live mirror of an Android phone"></figure>
       </article>
 
       <article class="feature feature-flip reveal-3d">
@@ -121,7 +149,7 @@
           <p>PhoneExplorer opens a second 1920×1080 display on the phone, with its desktop launcher, windows, hover and right-click menus. Fill the window and the phone becomes a computer.</p>
           <ul class="ticks"><li>Real desktop apps and windows</li><li>Mouse hover and context menus</li><li>48 fps at full HD</li></ul>
         </div>
-        <figure class="feature-shot tilt-card"><img src="/assets/desktop-mode.webp" width="1440" height="920" loading="lazy" alt="Desktop mode showing a GitHub page in a desktop browser running on the phone"></figure>
+        <figure class="feature-shot tilt-card"><img src="/assets/desktop-mode.webp" width="1440" height="920" loading="lazy" decoding="async" alt="Desktop mode showing a GitHub page in a desktop browser running on the phone"></figure>
       </article>
 
       <article id="agents" class="feature reveal-3d">
@@ -145,7 +173,7 @@
 ]</code></pre>
           <p class="proof">Real run: step 7 failed, and element <code>@e11</code> showed why. Translate writes ţ (U+0163), not ț (U+021B). The fixed check passed in 5520 ms.</p>
         </div>
-        <figure class="feature-shot tilt-card"><img src="/assets/agent.webp" width="1440" height="920" loading="lazy" alt="PhoneExplorer with the Discover panel and Google Play"></figure>
+        <figure class="feature-shot tilt-card"><img src="/assets/agent.webp" width="1440" height="920" loading="lazy" decoding="async" alt="PhoneExplorer with the Discover panel and Google Play"></figure>
       </article>
 
       <article id="capture" class="feature feature-flip reveal-3d">
@@ -156,7 +184,7 @@
           <ul class="ticks"><li>⌘S, the camera button or <code>phone_screenshot</code></li><li>Record: <code>screenrecord</code> video, key frames and OCR labels for each screen</li><li>Artefacts from a recording or from screenshots you pick</li></ul>
           <p class="proof">Real agent run: one 36 s recording of Google Translate became 20 timed screenshots, 4 video keyframes and a 6-screen “Google Translate: screen map” document.</p>
         </div>
-        <figure class="feature-shot tilt-card"><img src="/assets/artefacts.webp" width="1440" height="726" loading="lazy" alt="Artefacts tab with the Google Translate: screen map document an agent just created"></figure>
+        <figure class="feature-shot tilt-card"><img src="/assets/artefacts.webp" width="1440" height="726" loading="lazy" decoding="async" alt="Artefacts tab with the Google Translate: screen map document an agent just created"></figure>
       </article>
 
       <article id="audit" class="feature reveal-3d">
@@ -167,7 +195,7 @@
           <ul class="ticks"><li>UI, DevTools, layout and backend checks</li><li>Console errors, failed requests and overflow, counted</li><li>Screenshots of every step as evidence</li></ul>
           <p class="proof">Real run: Pocketpals on a Galaxy S24+ scored 10/10, 4 of 4 steps in 5553 ms, with 0 console errors, 0 failed requests and 0 overflow.</p>
         </div>
-        <figure class="feature-shot tilt-card"><img src="/assets/audit.webp" width="1440" height="884" loading="lazy" alt="PhoneExplorer 0.3.0 with Pocketpals live on a Galaxy S24+ and the Make a pal sheet open"></figure>
+        <figure class="feature-shot tilt-card"><img src="/assets/audit.webp" width="1440" height="884" loading="lazy" decoding="async" alt="PhoneExplorer with Pocketpals live on a Galaxy S24+ and the Make a pal sheet open"></figure>
       </article>
     </section>
 
@@ -262,14 +290,14 @@
           <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.8-2-1.6-.2-3.1.9-3.9.9s-2-.9-3.4-.9c-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8s2 .8 3.4.8c1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.6-1-2.6-4.1zM13.9 4.9c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.1.1 2.3-.6 3-1.5z"/></svg>
           <span data-download-label>Download for Mac · unlocks at 100 ★</span>
         </a>
-        <p class="download-note" data-download-note>The notarized Mac download unlocks at 100 GitHub stars. <a href="https://github.com/DansiDanutz/PhoneExplorer/stargazers">Star the repo</a> to get there sooner.</p>
+        <p class="download-note" data-download-note aria-live="polite">The notarized Mac download unlocks at 100 GitHub stars. <a href="https://github.com/DansiDanutz/PhoneExplorer/stargazers">Star the repo</a> to get there sooner.</p>
         <ul class="download-trust" aria-label="About the Mac download"><li class="trust-key"><svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path fill="currentColor" d="M8 0l1.9 1.4 2.3-.2.8 2.2 2 1.2-.6 2.3.6 2.3-2 1.2-.8 2.2-2.3-.2L8 16l-1.9-1.4-2.3.2-.8-2.2-2-1.2.6-2.3L1 6.8l2-1.2.8-2.2 2.3.2zm-1.2 10.7l5-5-1.1-1.1-3.9 3.9-1.9-1.9-1.1 1.1z"/></svg>Notarized by Apple</li><li>Developer ID signed</li><li>Apple silicon</li><li>Opens with a double-click</li></ul>
       </div>
       <ol class="steps">
-        <li class="step reveal-3d"><span>1</span><h3>Clone and run</h3><pre class="code"><code>git clone https://github.com/DansiDanutz/PhoneExplorer.git
+        <li class="step reveal-3d"><span>1</span><h3>Clone and run</h3><div class="code-wrap"><pre class="code"><code id="clone-cmd">git clone https://github.com/DansiDanutz/PhoneExplorer.git
 cd PhoneExplorer
 npm install
-npm run dev</code></pre></li>
+npm run dev</code></pre><button type="button" class="copy-btn" data-copy="#clone-cmd" aria-label="Copy clone commands">Copy</button></div></li>
         <li class="step reveal-3d"><span>2</span><h3>Plug in your phone</h3><p>Turn on USB debugging, plug in, tap Allow. No phone? A full demo phone runs locally.</p></li>
         <li class="step reveal-3d"><span>3</span><h3>Press Live</h3><p>Or Desktop. Or point your agent at <code>mcp/server.mjs</code> and let it test.</p></li>
       </ol>

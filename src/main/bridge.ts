@@ -142,7 +142,7 @@ async function makeArtefact(
         .filter(
           (value) =>
             value.length >= 4 &&
-            !/^\d|^\d{1,2}:\d{2}|a\.m\.|p\.m\.|baterie|wi-fi|notification|^[$€£]/i.test(value),
+            !/^\d|^\d{1,2}:\d{2}|a\.m\.|p\.m\.|battery|baterie|wi-fi|notification|^[$€£]/i.test(value),
         )
         .sort((a, b) => b.length - a.length)[0]
         ?.slice(0, 60) ??
@@ -235,13 +235,17 @@ export async function startMcpBridge({ manager }: BridgeOptions): Promise<Bridge
       }
       if (method === 'GET' && path === '/v1/screenshot-image') {
         const id = url.searchParams.get('id') ?? '';
-        const shot = (await manager.listScreenshots()).find((item) => item.id === id);
-        if (!shot) {
-          fail(res, 404, 'Screenshot not found.');
-          return;
+        try {
+          const image = await manager.loadScreenshot(id);
+          json(res, 200, { ok: true, id, image });
+        } catch (error) {
+          const code = (error as NodeJS.ErrnoException)?.code;
+          if (code === 'ENOENT' || (error instanceof Error && /Invalid screenshot name/i.test(error.message))) {
+            fail(res, 404, 'Screenshot not found.');
+            return;
+          }
+          throw error;
         }
-        const image = await manager.loadScreenshot(id);
-        json(res, 200, { ok: true, id, image });
         return;
       }
       if (method === 'GET' && path === '/v1/artefact') {

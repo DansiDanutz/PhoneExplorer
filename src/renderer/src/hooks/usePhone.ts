@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AppState,
   ArtefactDocument,
@@ -163,12 +163,17 @@ export function usePhone(): {
     return off;
   }, [pushToast]);
 
+  const previewActive = Boolean(state?.preview.active);
   useEffect(() => {
+    if (!previewActive) {
+      setFrameAge(0);
+      return undefined;
+    }
     const timer = window.setInterval(() => {
       setFrameAge(lastFrameRef.current ? Date.now() - lastFrameRef.current : 0);
     }, 500);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [previewActive]);
 
   const fail = useCallback(
     (title: string) =>
@@ -187,7 +192,8 @@ export function usePhone(): {
     }
   }, [pushToast]);
 
-  const actions: PhoneActions = {
+  const actions: PhoneActions = useMemo(
+    () => ({
     refresh: () => apply(window.phone.refresh(), 'Could not refresh devices'),
     selectDevice: async (id) => {
       setFrame(null);
@@ -355,7 +361,9 @@ export function usePhone(): {
     },
     clearActivity: () => window.phone.clearActivity().catch(fail('Could not clear activity')),
     toast: pushToast,
-  };
+  }),
+    [apply, fail, pushToast],
+  );
 
   return { state, frame, toasts, dismissToast, actions, frameAge };
 }

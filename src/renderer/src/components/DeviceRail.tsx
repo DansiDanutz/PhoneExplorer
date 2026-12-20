@@ -136,7 +136,7 @@ export function DeviceRail({
                 </span>
                 <span className="no-device-title">No phone connected</span>
                 <span className="no-device-copy">
-                  Plug in an Android phone or iPhone, or connect over Wi-Fi.
+                  Unlock your phone and use a USB data cable. On Android, enable USB debugging and accept the prompt.
                 </span>
                 <span className="no-device-action">
                   Connect a device <Icon name="arrow-right" size={13} />

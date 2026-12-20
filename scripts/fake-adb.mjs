@@ -50,7 +50,8 @@ const all = [...systemPackages, ...thirdParty];
 
 if (command === 'start-server' || command === 'devices -l' || command === 'devices') {
   if (command.startsWith('devices')) {
-    out(`List of devices attached\nFAKE123\tdevice product:husky model:Pixel_9_Pro device:husky transport_id:7\n\n`);
+    const pending = process.env.FAKE_ADB_AUTH && !existsSync(process.env.FAKE_ADB_AUTH);
+    out(`List of devices attached\nFAKE123\t${pending ? 'unauthorized' : 'device'} product:husky model:Pixel_9_Pro device:husky transport_id:7\n\n`);
   }
   process.exit(0);
 }

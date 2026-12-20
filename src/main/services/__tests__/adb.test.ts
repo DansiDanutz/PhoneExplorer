@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AdbClient,
   isPng,
   parseGetprop,
   parsePackageList,
@@ -62,5 +63,13 @@ describe('shellQuote', () => {
 
   it('escapes embedded single quotes', () => {
     expect(shellQuote("it's")).toBe("'it'\\''s'");
+  });
+});
+
+describe('AdbClient.launch package validation', () => {
+  it('rejects package names containing shell metacharacters', async () => {
+    const client = new AdbClient(() => '/nonexistent/adb');
+    await expect(client.launch('SER123', 'com.example; id')).rejects.toThrow(/Invalid Android package name/);
+    await expect(client.launch('SER123', 'com.example$(reboot)')).rejects.toThrow(/Invalid Android package name/);
   });
 });

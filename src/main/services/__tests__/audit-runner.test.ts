@@ -403,4 +403,38 @@ describe('audit-runner XML & scorecard engine', () => {
     expect(coldStartReport.scorecard.passed).toBe(true);
     expect(coldStartReport.scorecard.overall).toBe(10);
   });
+
+  it('rejects unsafe URL schemes and invalid package names in audit specs', async () => {
+    const runtime: AuditRuntime = {
+      serial: 'DEV-SEC',
+      async launch() {},
+      async openUrl() {},
+      async tap() {},
+      async swipe() {},
+      async screenshot() {
+        return Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      },
+    };
+    const badPkg = await runAuditSpec(
+      {
+        name: 'Bad Package',
+        appPackage: 'com.example;rm -rf /',
+        steps: [{ name: 'Launch', action: 'launch', ms: 1 }],
+      },
+      runtime,
+    );
+    expect(badPkg.steps[0]?.ok).toBe(false);
+    expect(badPkg.steps[0]?.error).toMatch(/Invalid Android package name/);
+
+    const badUrl = await runAuditSpec(
+      {
+        name: 'Bad Scheme',
+        appPackage: 'org.example.app',
+        steps: [{ name: 'Open Intent', action: 'open_url', url: 'intent://evil#Intent;end', ms: 1 }],
+      },
+      runtime,
+    );
+    expect(badUrl.steps[0]?.ok).toBe(false);
+    expect(badUrl.steps[0]?.error).toMatch(/not allowed/i);
+  });
 });

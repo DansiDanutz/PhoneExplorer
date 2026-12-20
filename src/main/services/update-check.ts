@@ -103,7 +103,7 @@ function toStatus(currentVersion: string, cache: UpdateCache, stale: boolean): U
     current: currentVersion,
     latest: cache.latest,
     available: compareVersions(cache.latest, currentVersion) === 1,
-    url: cache.url,
+    url: safeReleaseUrl(cache.url),
     checkedAt: cache.checkedAt,
     stale,
   };

@@ -1,4 +1,8 @@
+import { existsSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative, resolve } from 'node:path';
 import type { ArtemisExplorerMode, ArtemisProfile, ArtemisVerificationLevel } from '../shared/types';
+import { defaultArtefactRoot } from './services/audit-library';
 import type { AuditSpec } from './services/audit-runner';
 import type { DeviceManager } from './services/manager';
 
@@ -45,6 +49,38 @@ function optionalBoolean(value: unknown, field: string, fallback: boolean): bool
   if (value === undefined || value === null) return fallback;
   if (typeof value !== 'boolean') throw new Error(`${field} must be a boolean.`);
   return value;
+}
+
+function canonicalizePath(targetPath: string): string {
+  let current = resolve(targetPath);
+  const missing: string[] = [];
+  while (!existsSync(current)) {
+    const parent = dirname(current);
+    if (parent === current) break;
+    missing.unshift(current.slice(parent.length).replace(/^[/\\]+/, ''));
+    current = parent;
+  }
+  const realBase = existsSync(current) ? realpathSync(current) : current;
+  return missing.length > 0 ? join(realBase, ...missing) : realBase;
+}
+
+export function validateBridgeOutputDir(
+  rawDir: string | undefined,
+  allowedRoots: string[] = [tmpdir(), defaultArtefactRoot()],
+): string | undefined {
+  if (!rawDir) return undefined;
+  const canonicalTarget = canonicalizePath(rawDir);
+  const insideAllowed = allowedRoots.some((root) => {
+    const canonicalRoot = canonicalizePath(root);
+    const rel = relative(canonicalRoot, canonicalTarget);
+    return rel === '' || (!rel.startsWith('..') && !rel.startsWith('/') && !/^[A-Za-z]:/.test(rel));
+  });
+  if (!insideAllowed) {
+    throw new Error(
+      'outputDir must be inside the system temp directory or the PhoneExplorer Artefacts folder.',
+    );
+  }
+  return canonicalTarget;
 }
 
 export function createAuditRoutes(manager: DeviceManager) {
@@ -102,13 +138,30 @@ export function createAuditRoutes(manager: DeviceManager) {
         if (typeof typedSpec.name !== 'string' || !Array.isArray(typedSpec.steps)) {
           throw new Error('spec must include name and steps array.');
         }
+        const allowBackend = process.env.PHONEEXPLORER_ALLOW_AUDIT_BACKEND === '1';
+        const hasBackendCommand =
+          Array.isArray(typedSpec.backendCommand) && typedSpec.backendCommand.length > 0;
+        const skipBackend = optionalBoolean(input.skipBackend, 'skipBackend', false);
+        if (hasBackendCommand && !skipBackend && !allowBackend) {
+          throw new Error(
+            'spec.backendCommand is disabled over the MCP bridge by default. Pass skipBackend: true or set PHONEEXPLORER_ALLOW_AUDIT_BACKEND=1.',
+          );
+        }
+        const safeSpec: AuditSpec = allowBackend
+          ? typedSpec
+          : { ...typedSpec, backendCommand: undefined };
+        const allowedRoots = [tmpdir(), defaultArtefactRoot()];
+        if (typeof manager.getArtefactsFolder === 'function') {
+          allowedRoots.push(await manager.getArtefactsFolder());
+        }
+        const outputDir = validateBridgeOutputDir(optionalText(input.outputDir, 500), allowedRoots);
         const rawLoop =
           input.loop && typeof input.loop === 'object' && !Array.isArray(input.loop)
             ? (input.loop as Record<string, unknown>)
             : undefined;
-        const res = await manager.runAudit(typedSpec, {
-          outputDir: optionalText(input.outputDir, 500),
-          skipBackend: optionalBoolean(input.skipBackend, 'skipBackend', false),
+        const res = await manager.runAudit(safeSpec, {
+          outputDir,
+          skipBackend: allowBackend ? skipBackend : true,
           saveToLibrary: optionalBoolean(input.saveToLibrary, 'saveToLibrary', true),
           loop: rawLoop
             ? {
