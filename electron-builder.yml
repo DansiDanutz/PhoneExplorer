@@ -26,6 +26,11 @@ mac:
   darkModeSupport: true
   hardenedRuntime: true
   gatekeeperAssess: false
+  extendInfo:
+    NSAppTransportSecurity:
+      NSAllowsArbitraryLoads: false
+      NSAllowsArbitraryLoadsInWebContent: true
+      NSAllowsLocalNetworking: true
   entitlements: config/entitlements.mac.plist
   entitlementsInherit: config/entitlements.mac.plist
   # Notarizes when APPLE_API_KEY, APPLE_API_KEY_ID and APPLE_API_ISSUER are set.

@@ -15,6 +15,11 @@ import {
   publishAuditToLibrary,
 } from '../src/main/services/audit-library.ts';
 
+// Same single-quote escaping as adb.ts, kept local so the CLI stays Node type-strip friendly.
+function shellQuote(value) {
+  return `'${String(value).replace(/'/g, `'\\''`)}'`;
+}
+
 function resolveAdb() {
   const candidates = [
     process.env.ADB_PATH,
@@ -254,7 +259,7 @@ async function main() {
       }
     },
     async openUrl(url) {
-      await runCmd(adb, ['-s', serial, 'shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', url]);
+      await runCmd(adb, ['-s', serial, 'shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', shellQuote(url)]);
     },
     async tap(x, y) {
       await runCmd(adb, ['-s', serial, 'shell', 'input', 'tap', String(Math.round(x)), String(Math.round(y))]);
@@ -282,8 +287,13 @@ async function main() {
       return buf;
     },
     async dumpXml() {
-      await runCmd(adb, ['-s', serial, 'shell', 'uiautomator', 'dump', '/sdcard/pe_audit_dump.xml'], 15_000);
-      return String(await runCmd(adb, ['-s', serial, 'shell', 'cat', '/sdcard/pe_audit_dump.xml'], 10_000));
+      const remote = `/sdcard/pe_audit_dump-${Date.now()}.xml`;
+      await runCmd(adb, ['-s', serial, 'shell', 'uiautomator', 'dump', remote], 15_000);
+      try {
+        return String(await runCmd(adb, ['-s', serial, 'exec-out', 'cat', remote], 10_000));
+      } finally {
+        void runCmd(adb, ['-s', serial, 'shell', 'rm', '-f', remote]).catch(() => undefined);
+      }
     },
     attachCdp(urlFilter, socket) {
       return connectAndroidCdp({ serial, transport, urlFilter, socket });

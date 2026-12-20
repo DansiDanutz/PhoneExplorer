@@ -1,6 +1,5 @@
 const READ = { readOnlyHint: true };
 const ACTION = { readOnlyHint: false, destructiveHint: true };
-const SAFE_ACTION = { readOnlyHint: false, destructiveHint: false };
 
 export const auditTools = [
   {

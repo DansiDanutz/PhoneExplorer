@@ -1,7 +1,7 @@
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, promises as fs } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 
 export interface IosDeviceDetails {
   udid: string;
@@ -375,7 +375,7 @@ export class IosBridge {
 }
 
 function whichSync(command: string): string | null {
-  const paths = (process.env.PATH ?? '').split(':').filter(Boolean);
+  const paths = (process.env.PATH ?? '').split(delimiter).filter(Boolean);
   for (const dir of paths) {
     const candidate = join(dir, command);
     if (existsSync(candidate)) return candidate;
@@ -384,8 +384,6 @@ function whichSync(command: string): string | null {
 }
 
 function execFileSyncSafe(bin: string, args: string[]): string {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const { execFileSync } = require('node:child_process') as typeof import('node:child_process');
   return execFileSync(bin, args, { encoding: 'utf8', timeout: 10_000 }).trim() || '';
 }
 

@@ -19,5 +19,8 @@ The server reads the app's loopback bridge file:
 ~/Library/Application Support/PhoneExplorer/mcp-bridge.json
 ```
 
+(`%APPDATA%\PhoneExplorer\mcp-bridge.json` on Windows,
+`~/.config/PhoneExplorer/mcp-bridge.json` on Linux, or `PHONEEXPLORER_BRIDGE_FILE`.)
+
 See [../docs/MCP.md](../docs/MCP.md) for Codex, Claude Code, DeepSeek and
 security details.
