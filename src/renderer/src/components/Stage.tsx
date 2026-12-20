@@ -445,7 +445,7 @@ export function Stage({
           <span className="mono-label">
             {liveFrame ? `FRAME ${liveFrame.seq}` : 'NO FRAME'}
           </span>
-          {liveFrame ? (
+          {liveFrame && state.preview.active ? (
             <>
               <span className="foot-sep" />
               <span className="mono-label">

@@ -50,6 +50,19 @@ Every run computes a weighted **`0–10` Scorecard**:
 | **Layout Integrity** | `15%` | Zero horizontal viewport overflow across visited screens (`scrollWidth <= clientWidth + 1`) |
 | **Backend Integrity** | `20%` | Optional JSON verification command (e.g., server / DB conservation check) |
 
+**Bridge guardrails (CLI and MCP):**
+
+- `npm run audit` needs Node 22.18+ because it imports the TypeScript engine directly. It
+  quotes URLs passed to `adb shell` and removes its `/sdcard` UI dump after every run.
+- Over MCP, `phone_audit_run` runs the in-app runtime. A `spec.backendCommand` (a command
+  on the host) is disabled by default; set `PHONEEXPLORER_ALLOW_AUDIT_BACKEND=1` on the app
+  to allow it. A spec that carries `backendCommand` without `skipBackend: true` is rejected
+  while the flag is off.
+- `outputDir` must resolve inside the system temp directory or the Library `Artefacts`
+  folder; symlinks are canonicalized before the containment check.
+- `launch` and `open_url` steps validate the package name (`[A-Za-z0-9_.]+`) and the URL
+  scheme (http/https, or an SPA `#/` hash) before anything is sent to the phone.
+
 ## 3. Loop Until Highest Score (`runAuditLoop` / `--loop`)
 
 Pass `--loop` (or `loop: { enabled: true }` in `phone_audit_run`) to re-run automatically until reaching the target score or plateauing:
@@ -73,6 +86,7 @@ Every audit (unless `--no-library` / `saveToLibrary: false` is set) publishes it
   - `audit-report.json` (raw steps, DOM metrics, CDP telemetry, backend output)
   - `handoff.json` (structured `nextTaskPrompt`, findings, and screenshot refs)
 - **Same-Day Preservation:** Before updating `Artefacts/<YYYY-MM-DD>/` for the UI **Artefacts** tab, any unarchived previous same-day `artefact.json`+`artefact.html` is moved to `Artefacts/runs/archived-*`.
+- **Retention:** Settings → Screenshot Library can delete screenshots, recording frames and recordings older than 30 days, 90 days or 1 year (off by default). `index.json` keeps every entry; the Library UI pages through captures 120 at a time.
 
 **Retrieve stored handoffs from CLI or MCP:**
 

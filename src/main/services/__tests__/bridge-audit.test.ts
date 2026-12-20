@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { realpath } from 'node:fs/promises';
 import { describe, expect, it, vi } from 'vitest';
 import { createAuditRoutes, validateBridgeOutputDir } from '../../bridge-audit';
 import type { DeviceManager } from '../manager';
@@ -43,9 +44,12 @@ describe('bridge-audit security guards', () => {
     expect(passedOptions.skipBackend).toBe(true);
   });
 
-  it('confines outputDir to allowed roots and rejects traversal', () => {
+  it('confines outputDir to allowed roots and rejects traversal', async () => {
     const allowedTmp = join(tmpdir(), 'phoneexplorer-test-audit');
-    expect(validateBridgeOutputDir(allowedTmp)).toBe(allowedTmp);
+    // The guard returns the canonical path, so symlinked temp roots (/var → /private/var) compare equal.
+    expect(validateBridgeOutputDir(allowedTmp)).toBe(
+      join(await realpath(tmpdir()), 'phoneexplorer-test-audit'),
+    );
     expect(() => validateBridgeOutputDir('/etc/phoneexplorer')).toThrow(/outputDir must be inside/i);
     expect(() =>
       validateBridgeOutputDir(join(tmpdir(), '..', '..', 'etc', 'passwd'), [tmpdir()]),

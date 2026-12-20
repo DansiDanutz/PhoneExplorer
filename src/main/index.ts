@@ -17,6 +17,7 @@ import type {
   NewPhoneModel,
   PhonePlatform,
   ScreenshotRequest,
+  ScreenshotListOptions,
   ServerEvent,
   Settings,
 } from '../shared/types';
@@ -282,7 +283,9 @@ function registerIpc(instance: DeviceManager): void {
   handle('phone:ui:restart', (packageName: string) => instance.restartAndroidApp(packageName));
   handle('phone:record:start', () => instance.startPhoneRecording());
   handle('phone:record:stop', () => instance.stopPhoneRecording());
-  handle('phone:screenshot:list', () => instance.listScreenshots());
+  handle('phone:screenshot:list', (options?: ScreenshotListOptions) =>
+    instance.listScreenshots(options),
+  );
   handle('phone:screenshot:folder-path', () => instance.getScreenshotsFolder());
   handle('phone:screenshot:load', (id: string) => instance.loadScreenshot(id));
   handle('phone:screenshot:delete', (id: string) => instance.deleteScreenshot(id));
@@ -335,7 +338,10 @@ app.whenReady().then(async () => {
   }
   registerIpc(instance);
   mirrorHandle = registerMirrorIpc({ manager: instance, getWindow: () => mainWindow });
-  updates = registerUpdateIpc({ getWindow: () => mainWindow, checkOnLaunch: !isAutomation });
+  updates = registerUpdateIpc({
+    getWindow: () => mainWindow,
+    checkOnLaunch: !isAutomation && process.env.PHONEEXPLORER_DISABLE_UPDATE_CHECK !== '1',
+  });
   buildMenu();
 
   if (screenshotPath) {
@@ -381,7 +387,7 @@ app.on('before-quit', (event) => {
   const bridgeToClose = mcpBridge;
   mirrorHandle = null;
   mcpBridge = null;
-  manager?.dispose();
+  manager?.dispose({ final: true });
   void Promise.race([
     Promise.allSettled([mirrorToStop?.stop(), bridgeToClose?.close()]),
     new Promise<void>((resolve) => setTimeout(resolve, 3_000)),

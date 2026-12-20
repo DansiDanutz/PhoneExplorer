@@ -36,6 +36,7 @@ const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
 env.PHONEEXPLORER_E2E = '1';
 env.PHONEEXPLORER_DATA_DIR = dataDir;
+env.PHONEEXPLORER_DISABLE_IOS = '1';
 env.FAKE_ADB_AUTH = join(dataDir, 'authorized');
 env.FAKE_ADB_LOG = logFile;
 env.FAKE_ADB_MARKER = marker;
@@ -61,7 +62,7 @@ try {
     if (m.type() === 'error') console.log('[renderer]', m.text());
   });
   await page.waitForSelector('.app', { timeout: 30_000 });
-  await page.getByText("Unauthorized Android", { exact: true }).first().waitFor({ timeout: 10000 });
+  await page.getByText("Unauthorized Android", { exact: true }).first().waitFor({ timeout: 25_000 });
   const before = await page.evaluate(() => window.phone.getState());
   if (!before.devices.some(d => d.id === 'android:FAKE123' && d.status === 'unauthorized'))
     throw new Error('Expected USB authorization prompt ' + JSON.stringify(before.devices.map(d => [d.id,d.status])));
