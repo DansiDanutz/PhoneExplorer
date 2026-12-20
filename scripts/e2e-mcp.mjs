@@ -67,6 +67,8 @@ try {
     'phone_audit_list',
     'phone_ui_ground',
     'phone_artemis_status',
+    'phone_audit_parity',
+    'phone_remote_status',
   ]) {
     if (!names.includes(needed)) throw new Error(`missing MCP tool ${needed}`);
   }

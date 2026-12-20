@@ -1,0 +1,20 @@
+{
+  "name": "phoneexplorer",
+  "version": "0.4.0",
+  "description": "Desktop live mirror, UHID/BLE-HID/ESP32 controller, Local Vision grounder, and Cross-Platform Parity MCP bridge for Android and iPhone.",
+  "author": {
+    "name": "DansiDanutz",
+    "url": "https://github.com/DansiDanutz"
+  },
+  "repository": "https://github.com/DansiDanutz/PhoneExplorer",
+  "homepage": "https://github.com/DansiDanutz/PhoneExplorer",
+  "license": "MIT",
+  "keywords": ["android", "iphone", "ios", "scrcpy", "mcp", "automation", "mobile-qa", "uhid", "tailscale"],
+  "skills": "./skills/",
+  "mcpServers": {
+    "phoneexplorer": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/mcp/server.mjs"]
+    }
+  }
+}

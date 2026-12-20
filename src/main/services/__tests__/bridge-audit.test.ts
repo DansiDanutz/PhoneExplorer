@@ -45,6 +45,19 @@ describe('bridge-audit security guards', () => {
     expect(passedOptions.skipBackend).toBe(true);
   });
 
+  it('applies the same backend restrictions to both parity audit specs', async () => {
+    const runParityAudit = vi.fn(async () => ({}));
+    const routes = createAuditRoutes({ runParityAudit } as unknown as DeviceManager);
+    const spec = { name: 'Android', steps: [] };
+    const iosSpec = { ...spec, backendCommand: ['test'] };
+    await expect(routes.handlePost('/v1/audit/parity', { spec, iosSpec })).rejects.toThrow(/backendCommand is disabled/);
+    expect(runParityAudit).not.toHaveBeenCalled();
+    await routes.handlePost('/v1/audit/parity', { spec, iosSpec, skipBackend: true });
+    expect(runParityAudit).toHaveBeenCalledWith(expect.objectContaining({
+      skipBackend: true, iosSpec: expect.objectContaining({ backendCommand: undefined }),
+    }));
+  });
+
   it('confines outputDir to allowed roots and rejects traversal and symlinks', async () => {
     const allowedTmp = join(tmpdir(), 'phoneexplorer-test-audit');
     // The guard returns the canonical path, so symlinked temp roots (/var → /private/var) compare equal.

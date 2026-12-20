@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11,9 +12,10 @@ import {
   findAppByPackage,
   storeLink,
 } from '../../shared/catalog';
-import type {
+import {
   ActivityItem,
   ActivityLevel,
+  AirPlayStatus,
   AppState,
   ArtefactDocument,
   ArtefactInput,
@@ -22,8 +24,11 @@ import type {
   ArtemisRunRequest,
   ArtemisRunResponse,
   ArtemisSessionSummary,
+  BleHidStatus,
   CatalogApp,
+  ControlEngine,
   DeviceInfo,
+  Esp32DeviceConfig,
   FramePayload,
   InstallProgress,
   InstalledApp,
@@ -37,6 +42,8 @@ import type {
   QrPayload,
   RecordingResult,
   RecordingStart,
+  RemoteBridgeStatus,
+  SafetyMode,
   ServerEvent,
   Screenshot,
   ScreenshotRequest,
@@ -45,6 +52,7 @@ import type {
   VisionGroundRequest,
   VisionGroundResult,
 } from '../../shared/types';
+import type { MirrorController } from '../mirror-ipc';
 import {
   BUILTIN_PHONE_MODELS,
   DEFAULT_ANDROID_MODEL_ID,
@@ -79,10 +87,24 @@ import {
 } from './cdp-bridge';
 import { ScrcpyControl } from './scrcpy-control';
 import { DemoDevice, DEMO_HEIGHT, DEMO_WIDTH } from './demo';
+import {
+  ESP32_DEFAULT_CONTROL_PORT,
+  ESP32_DEFAULT_VIDEO_PORT,
+  Esp32HidClient,
+} from './esp32-ios';
 import { IosBridge } from './ios';
 import { LayaClient } from './laya';
+import { MacosBleHidService } from './macos-ble-hid';
 import { OcrService } from './ocr';
+import { ActionSafetyGuard } from './safety-guard';
 import { LocalVisionGrounder } from './vision-grounder';
+import {
+  runParityAudit,
+  type ParityAuditReport,
+  type ParityAuditRequest,
+} from './parity-audit';
+import { BridgeRequestError } from '../bridge-errors';
+import { RemoteBridgeService } from './remote-bridge';
 
 const DEFAULT_SETTINGS: Settings = {
   fps: 5,
@@ -96,6 +118,12 @@ const DEFAULT_SETTINGS: Settings = {
   customModels: [],
   defaultAndroidModelId: DEFAULT_ANDROID_MODEL_ID,
   defaultIosModelId: DEFAULT_IOS_MODEL_ID,
+  androidInputMode: 'uhid',
+  safetyMode: 'auto',
+  visionProvider: 'ollama',
+  visionApiUrl: '',
+  esp32Devices: [],
+  airplayReceiverPath: '',
 };
 
 const KEYCODES: Record<KeyAction, number> = {
@@ -215,6 +243,7 @@ export interface ManagerOptions {
   version: string;
   getWindow: () => BrowserWindow | null;
   broadcast: (event: ServerEvent) => void;
+  demoOnly?: boolean;
 }
 
 function resolveFfmpegBinary(): string {
@@ -303,15 +332,40 @@ export class DeviceManager {
   private scrollBusy = false;
   private pendingScroll: { nx: number; ny: number; deltaX: number; deltaY: number } | null = null;
   private readonly visionGrounder = new LocalVisionGrounder();
+  private readonly visionGuards = new Map<string, ActionSafetyGuard>();
+  private visionQueue = Promise.resolve();
   private readonly artemis = new ArtemisClient();
   private readonly artemisHelper: ArtemisHelperClient;
   private readonly artemisBusySerials = new Set<string>();
+  private bleBinding: { phone: string; central: string } | null = null;
+  private readonly bleHid = new MacosBleHidService({
+    onSubscriberChange: () => {
+      this.bleBinding = null;
+      if (this.engineTimer) void this.refreshDevices().catch(error => this.log('warn', 'BLE refresh failed', messageOf(error)));
+    },
+    onLog: (line) => this.log('info', 'BLE HID', line),
+  });
+  private readonly esp32Clients = new Map<string, Esp32HidClient>();
+  private readonly remoteBridge = new RemoteBridgeService();
+  private mirrorController: MirrorController | null = null;
   private readonly thumbnailCache = new Map<string, { width: number; height: number; thumbnail: string }>();
   private indexQueue: Promise<void> = Promise.resolve();
 
   constructor(private readonly options: ManagerOptions) {
     this.adb = new AdbClient(() => this.settings.adbPath);
     this.artemisHelper = new ArtemisHelperClient(this.adb);
+  }
+
+  setMirrorController(controller: MirrorController | null): void {
+    this.mirrorController = controller;
+  }
+
+  getBleHidService(): MacosBleHidService {
+    return this.bleHid;
+  }
+
+  getIosBridge(): IosBridge {
+    return this.ios;
   }
 
   async init(): Promise<void> {
@@ -354,6 +408,7 @@ export class DeviceManager {
     }
     void this.androidControl?.stop();
     this.androidControl = null;
+    void this.bleHid.stop();
     this.artemis.dispose();
     void this.artemisHelper.dispose().catch(() => {});
     for (const timer of [
@@ -478,6 +533,26 @@ export class DeviceManager {
           typeof parsed.defaultIosModelId === 'string'
             ? parsed.defaultIosModelId
             : DEFAULT_IOS_MODEL_ID,
+        androidInputMode: parsed.androidInputMode === 'inject' ? 'inject' : 'uhid',
+        safetyMode:
+          parsed.safetyMode === 'ask' || parsed.safetyMode === 'always' || parsed.safetyMode === 'auto'
+            ? parsed.safetyMode
+            : 'auto',
+        visionProvider:
+          parsed.visionProvider === 'openai-compatible' ||
+          parsed.visionProvider === 'manina-locate' ||
+          parsed.visionProvider === 'ollama'
+            ? parsed.visionProvider
+            : 'ollama',
+        visionApiUrl: typeof parsed.visionApiUrl === 'string' ? parsed.visionApiUrl : '',
+        esp32Devices: Array.isArray(parsed.esp32Devices)
+          ? parsed.esp32Devices.filter(
+              (entry): entry is Esp32DeviceConfig =>
+                Boolean(entry && typeof entry.id === 'string' && typeof entry.host === 'string'),
+            )
+          : [],
+        airplayReceiverPath:
+          typeof parsed.airplayReceiverPath === 'string' ? parsed.airplayReceiverPath : '',
       };
       const available = [...BUILTIN_PHONE_MODELS, ...customModels];
       if (
@@ -726,7 +801,7 @@ export class DeviceManager {
     const previousActive = this.activeId;
     const real: DeviceInfo[] = [];
 
-    if (this.adb.path && process.env.PHONEEXPLORER_DISABLE_ADB !== '1') {
+    if (!this.options.demoOnly && this.adb.path && process.env.PHONEEXPLORER_DISABLE_ADB !== '1') {
       try {
         await this.adb.startServer();
         const raw = await this.adb.listDevices();
@@ -777,11 +852,13 @@ export class DeviceManager {
       }
     }
 
-    if (this.ios.canList && process.env.PHONEEXPLORER_DISABLE_IOS !== '1') {
+    if (!this.options.demoOnly && this.ios.canList && process.env.PHONEEXPLORER_DISABLE_IOS !== '1') {
       try {
         const list = await this.ios.listDevices();
         for (const device of list) {
           const resolution = this.iosPointSizes.get(device.udid) ?? device.resolution;
+          const bleReady = this.bleReadyFor(`ios:${device.udid}`);
+          const canInput = this.ios.canTap || bleReady;
           real.push({
             id: `ios:${device.udid}`,
             name: device.name,
@@ -794,10 +871,11 @@ export class DeviceManager {
             resolution,
             battery: device.battery,
             isDemo: false,
-            controlEngine: this.ios.canTap ? 'idb' : undefined,
+            controlEngine: this.ios.canTap ? 'idb' : bleReady ? 'ble-hid' : undefined,
             capabilities: {
-              mirror: this.ios.canScreenshot,
-              input: this.ios.canTap,
+              mirror: this.ios.canScreenshot || Boolean(this.mirrorController?.airplayStatus().available),
+              liveVideo: Boolean(this.mirrorController?.airplayStatus().available),
+              input: canInput,
               store: this.ios.canOpenUrl,
               launch: this.ios.canLaunch,
               installFile: this.ios.canInstall,
@@ -806,13 +884,51 @@ export class DeviceManager {
             hint:
               device.state === 'unauthorized'
                 ? 'Unlock the iPhone and tap Trust.'
-                : this.ios.canTap
+                : canInput
                   ? null
-                  : 'Install idb to enable touch and store deep links.',
+                  : 'Install idb or enable macOS BLE HID to control this iPhone.',
           });
         }
       } catch (error) {
         this.log('warn', 'iOS discovery failed', messageOf(error));
+      }
+    }
+
+    if (!this.options.demoOnly && this.settings.esp32Devices.length > 0) {
+      const espChecks = await Promise.all(
+        this.settings.esp32Devices.map(async (cfg) => {
+          const client = this.esp32ClientForConfig(cfg);
+          const reachable = await client.ping(1200);
+          return { cfg, reachable };
+        }),
+      );
+      for (const { cfg, reachable } of espChecks) {
+        real.push({
+          id: `ios:esp32:${cfg.id}`,
+          name: cfg.name,
+          model: 'iPhone (ESP32-S3)',
+          platform: 'ios',
+          osVersion: 'AirPlay + HID',
+          connection: 'wifi',
+          status: reachable ? 'online' : 'offline',
+          serial: cfg.host,
+          resolution: cfg.resolution ?? { width: 480, height: 1040 },
+          battery: null,
+          isDemo: false,
+          controlEngine: 'esp32',
+          capabilities: {
+            liveVideo: true,
+            mirror: true,
+            input: true,
+            store: false,
+            launch: false,
+            installFile: false,
+            installedApps: false,
+          },
+          hint: reachable
+            ? null
+            : `ESP32-S3 unreachable at ${cfg.host}:${cfg.controlPort}. Check power and Wi-Fi.`,
+        });
       }
     }
 
@@ -854,7 +970,7 @@ export class DeviceManager {
     }
 
     const signature = JSON.stringify(
-      this.devices.map((device) => [device.id, device.status, device.battery, device.name]),
+      this.devices.map((device) => [device.id, device.status, device.battery, device.name, device.controlEngine, device.capabilities]),
     );
     if (signature !== this.lastDeviceSignature || options.initial) {
       this.lastDeviceSignature = signature;
@@ -1160,8 +1276,17 @@ export class DeviceManager {
     this.realBusy = true;
     try {
       let buffer: Buffer;
-      if (device.platform === 'android') {
+      if (this.mirrorController?.isActiveFor(device.id)) {
+        const grabbed = await this.mirrorController.grabFrame().catch(() => null);
+        if (!grabbed) return;
+        buffer = grabbed.png;
+      } else if (device.platform === 'android') {
         buffer = await this.adb.screenshot(device.serial);
+      } else if (device.id.startsWith('ios:esp32:')) {
+        // ESP32 iPhones stream live H.264 via LiveMirror instead of screenshot polling.
+        this.previewActive = false;
+        this.emitState();
+        return;
       } else {
         buffer = await this.ios.screenshot(device.serial);
       }
@@ -1234,7 +1359,7 @@ export class DeviceManager {
     this.toast('info', title, body);
   }
 
-  private setControlEngine(deviceId: string, engine: 'scrcpy' | 'adb' | 'idb' | 'demo'): void {
+  private setControlEngine(deviceId: string, engine: ControlEngine): void {
     const device = this.devices.find((candidate) => candidate.id === deviceId);
     if (device && device.controlEngine !== engine) {
       device.controlEngine = engine;
@@ -1667,9 +1792,12 @@ export class DeviceManager {
     }
   }
 
-  async stopPhoneRecording(): Promise<RecordingResult> {
+  async stopPhoneRecording(owner?: string): Promise<RecordingResult> {
     const rec = this.phoneRecording;
-    if (!rec) throw new Error('No phone recording is running.');
+    if (!rec) throw new BridgeRequestError('No phone recording is running.', 409);
+    if (owner && owner !== rec.serial && owner !== `android:${rec.serial}`) {
+      throw new BridgeRequestError('The recording belongs to another device.', 409);
+    }
     this.phoneRecording = null;
     clearInterval(rec.timer);
     try {
@@ -1788,6 +1916,184 @@ export class DeviceManager {
     return device;
   }
 
+  private activeOnlinePhone(): DeviceInfo {
+    const device = this.activeDevice;
+    if (!device || device.isDemo) {
+      throw new Error('Select a connected physical phone first.');
+    }
+    if (device.status !== 'online') {
+      throw new Error(`The phone is ${device.status}. Reconnect it and try again.`);
+    }
+    return device;
+  }
+
+  private esp32ClientForConfig(cfg: Esp32DeviceConfig): Esp32HidClient {
+    const key = `${cfg.id}:${cfg.host}:${cfg.controlPort}:${cfg.pointerMode}`;
+    let client = this.esp32Clients.get(key);
+    if (!client) {
+      client = new Esp32HidClient(cfg);
+      this.esp32Clients.set(key, client);
+    }
+    return client;
+  }
+
+  private esp32ForDevice(device: DeviceInfo): Esp32HidClient | null {
+    if (!device.id.startsWith('ios:esp32:')) return null;
+    const id = device.id.slice('ios:esp32:'.length);
+    const cfg = this.settings.esp32Devices.find((entry) => entry.id === id);
+    return cfg ? this.esp32ClientForConfig(cfg) : null;
+  }
+
+  async addEsp32Device(
+    input: Omit<Esp32DeviceConfig, 'id'> & { id?: string },
+  ): Promise<AppState> {
+    const host = input.host.trim();
+    if (!host) throw new Error('ESP32 host or IP address is required.');
+    const id =
+      (input.id?.trim() || host.replace(/[^a-zA-Z0-9_-]/g, '-')).slice(0, 48) ||
+      `esp32-${Date.now()}`;
+    const config: Esp32DeviceConfig = {
+      id,
+      name: input.name.trim() || `iPhone ESP32 (${host})`,
+      host,
+      videoPort: Number(input.videoPort) || ESP32_DEFAULT_VIDEO_PORT,
+      controlPort: Number(input.controlPort) || ESP32_DEFAULT_CONTROL_PORT,
+      pointerMode: input.pointerMode === 'relative' ? 'relative' : 'abs',
+      ...(input.resolution ? { resolution: input.resolution } : {}),
+    };
+    const next = [
+      ...this.settings.esp32Devices.filter((entry) => entry.id !== id),
+      config,
+    ];
+    this.settings = { ...this.settings, esp32Devices: next };
+    await this.saveSettings();
+    await this.refreshDevices();
+    this.emitState();
+    return this.getState();
+  }
+
+  async removeEsp32Device(id: string): Promise<AppState> {
+    const next = this.settings.esp32Devices.filter((entry) => entry.id !== id);
+    this.settings = { ...this.settings, esp32Devices: next };
+    await this.saveSettings();
+    await this.refreshDevices();
+    this.emitState();
+    return this.getState();
+  }
+
+  iosLogicalSize(deviceId: string | null): { width: number; height: number } {
+    const device = this.devices.find(d => d.id === deviceId && d.platform === 'ios');
+    if (!device) throw new Error('The mirrored iPhone is no longer available.');
+    return this.inputSize(device);
+  }
+
+  bleReadyFor(deviceId: string | null): boolean {
+    return Boolean(deviceId && this.bleHid.ready && this.bleBinding?.phone === deviceId &&
+      this.bleBinding.central === this.bleHid.centralId);
+  }
+
+  async bindBleHid(deviceId: string, central: string): Promise<BleHidStatus> {
+    const device = this.activeDevice;
+    if (!device || device.id !== deviceId || device.isDemo || device.platform !== 'ios' ||
+        device.status !== 'online' || device.id.startsWith('ios:esp32:') ||
+        !central || central !== this.bleHid.centralId) {
+      throw new Error('Select the connected iPhone and pair exactly one BLE device before binding.');
+    }
+    this.bleBinding = { phone: deviceId, central };
+    await this.refreshDevices();
+    return this.bleHidStatus();
+  }
+
+  async bleHidStatus(): Promise<BleHidStatus> {
+    return { ...this.bleHid.status(), centralId: this.bleHid.centralId,
+      boundDeviceId: this.bleBinding?.phone ?? null };
+  }
+
+  async bleHidStart(deviceName?: string): Promise<BleHidStatus> {
+    const st = await this.bleHid.start(deviceName);
+    await this.refreshDevices();
+    this.emitState();
+    return st;
+  }
+
+  async bleHidStop(): Promise<BleHidStatus> {
+    this.bleBinding = null;
+    await this.bleHid.stop();
+    const st = this.bleHid.status();
+    await this.refreshDevices();
+    this.emitState();
+    return st;
+  }
+
+  airplayStatus(): AirPlayStatus {
+    return (
+      this.mirrorController?.airplayStatus() ?? {
+        available: false,
+        binaryPath: null,
+        running: false,
+        receiverName: 'PhoneExplorer',
+        hint: 'Install an external AirPlay receiver (brew install uxplay) or connect an ESP32-S3.',
+      }
+    );
+  }
+
+  /** Resolves an optional target deviceId/serial, switching active device if needed. */
+  async resolveTargetDevice(deviceId?: string): Promise<void> {
+    const target = deviceId?.trim();
+    if (!target) return;
+    const match = this.devices.find(
+      (candidate) => candidate.id === target || candidate.serial === target,
+    );
+    if (!match) {
+      throw new Error(`Unknown device "${target}". Call phone_status to list connected devices.`);
+    }
+    if (match.status !== 'online') {
+      throw new Error(`Device "${match.name}" is ${match.status}. Reconnect it and try again.`);
+    }
+    if (this.activeId !== match.id) {
+      await this.selectDevice(match.id);
+    }
+    if (this.activeDevice?.id !== match.id || this.activeDevice.status !== 'online') {
+      throw new BridgeRequestError('Target device is no longer available.', 409);
+    }
+  }
+
+  setBridgePort(port: number): void {
+    this.remoteBridge.setBridgePort(port);
+  }
+
+  verifyRemoteToken(token: string): boolean {
+    return this.remoteBridge.verifyToken(token);
+  }
+
+  async remoteStatus(): Promise<RemoteBridgeStatus> {
+    return await this.remoteBridge.status();
+  }
+
+  async remoteEnable(options?: { httpsPort?: number; ttlHours?: number }): Promise<RemoteBridgeStatus> {
+    const st = await this.remoteBridge.enable(options);
+    this.log('success', 'Tailscale remote MCP enabled', st.mcpUrl ?? undefined);
+    this.emitState();
+    return st;
+  }
+
+  async remoteDisable(): Promise<RemoteBridgeStatus> {
+    const st = await this.remoteBridge.disable();
+    this.log('info', 'Tailscale remote MCP disabled');
+    this.emitState();
+    return st;
+  }
+
+  async remoteRotateToken(ttlHours?: number): Promise<RemoteBridgeStatus> {
+    const st = await this.remoteBridge.rotateToken(ttlHours);
+    this.log('info', 'Tailscale remote token rotated');
+    return st;
+  }
+
+  async runParityAudit(request: ParityAuditRequest): Promise<ParityAuditReport> {
+    return await runParityAudit(this, request);
+  }
+
   private cropPreview(
     full: ReturnType<typeof nativeImage.createFromBuffer>,
     bounds: { x: number; y: number; width: number; height: number },
@@ -1897,23 +2203,43 @@ export class DeviceManager {
     loop: AuditLoopSummary | null;
     published: PublishedAuditArtefact | null;
   }> {
-    const device = this.activeOnlineAndroid();
+    const device = this.activeOnlinePhone();
     const serial = device.serial;
+    const isAndroid = device.platform === 'android';
     const saveToLibrary = options.saveToLibrary ?? true;
     const tempOutDir =
       !options.outputDir && saveToLibrary ? join(tmpdir(), `phoneexplorer-audit-${Date.now()}`) : undefined;
     const effectiveOutDir = options.outputDir || tempOutDir;
+    const iosInput = isAndroid ? null : this.automationInput();
 
     const runtime: AuditRuntime = {
       serial,
       outputDir: effectiveOutDir,
-      skipBackend: options.skipBackend,
+      skipBackend: isAndroid ? options.skipBackend : true,
       launch: async (packageId) => {
-        await this.adb.launch(serial, packageId);
+        if (isAndroid) await this.adb.launch(serial, packageId);
+        else await iosInput!.openApp(packageId);
       },
-      openUrl: (url) => this.adb.openUrl(serial, url),
-      tap: (x, y) => this.adb.tap(serial, x, y),
+      openUrl: (url) => (isAndroid ? this.adb.openUrl(serial, url) : this.openUrlOnPhone(url)),
+      tap: async (x, y) => {
+        if (isAndroid) {
+          await this.adb.tap(serial, x, y);
+          return;
+        }
+        const size = this.gestureSize(device);
+        await iosInput!.tap(
+          Math.max(0, Math.min(1, x / Math.max(1, size.width))),
+          Math.max(0, Math.min(1, y / Math.max(1, size.height))),
+        );
+      },
       swipe: async (direction) => {
+        if (!isAndroid) {
+          if (direction === 'up') await iosInput!.swipe(0.5, 0.72, 0.5, 0.28, 300);
+          else if (direction === 'down') await iosInput!.swipe(0.5, 0.28, 0.5, 0.72, 300);
+          else if (direction === 'left') await iosInput!.swipe(0.82, 0.5, 0.18, 0.5, 300);
+          else await iosInput!.swipe(0.18, 0.5, 0.82, 0.5, 300);
+          return;
+        }
         const sizeOut = await this.adb.text(serial, ['shell', 'wm', 'size'], 8_000).catch(() => '');
         const size = parseWmSize(sizeOut) ?? device.resolution ?? { width: 1080, height: 2400 };
         const cx = Math.round(size.width / 2);
@@ -1925,15 +2251,28 @@ export class DeviceManager {
         else if (direction === 'left') await this.adb.swipe(serial, cx + dx, cy, cx - dx, cy, 280);
         else await this.adb.swipe(serial, cx - dx, cy, cx + dx, cy, 280);
       },
-      screenshot: () => this.adb.screenshot(serial),
-      dumpXml: () => this.dumpAndroidHierarchyXml(serial),
-      attachCdp: (urlFilter, socket) =>
-        connectAndroidCdp({
-          serial,
-          transport: this.cdpTransport(serial),
-          urlFilter,
-          socket,
-        }),
+      screenshot: () => this.captureDevicePng(device),
+      ocrScreen: async () => {
+        const size = this.gestureSize(device);
+        const boxes = await this.ocrCurrentScreen();
+        return boxes.map((box) => ({
+          text: box.text,
+          x: Math.round(box.center.x * size.width),
+          y: Math.round(box.center.y * size.height),
+        }));
+      },
+      ...(isAndroid
+        ? {
+            dumpXml: () => this.dumpAndroidHierarchyXml(serial),
+            attachCdp: (urlFilter?: string, socket?: string) =>
+              connectAndroidCdp({
+                serial,
+                transport: this.cdpTransport(serial),
+                urlFilter,
+                socket,
+              }),
+          }
+        : {}),
     };
 
     try {
@@ -1987,11 +2326,33 @@ export class DeviceManager {
     return await this.visionGrounder.status();
   }
 
-  async visionGround(input: VisionGroundRequest): Promise<VisionGroundResult> {
+  beginVisionRun(target: string): Promise<void> {
+    const run = this.visionQueue.then(() => {
+      const device = this.activeOnlinePhone();
+      if (device.id !== target && device.serial !== target) {
+        throw new BridgeRequestError('Vision target changed.', 409);
+      }
+      this.visionGuards.delete(device.id);
+    });
+    this.visionQueue = run.catch(() => undefined);
+    return run;
+  }
+
+  visionGround(input: VisionGroundRequest): Promise<VisionGroundResult> {
+    const target = this.activeId;
+    const run = this.visionQueue.then(() => {
+      if (target !== this.activeId) throw new BridgeRequestError('Vision target changed.', 409);
+      return this.runVisionGround(input);
+    });
+    this.visionQueue = run.then(() => undefined, () => undefined);
+    return run;
+  }
+
+  private async runVisionGround(input: VisionGroundRequest): Promise<VisionGroundResult> {
     const started = Date.now();
-    const device = this.activeOnlineAndroid();
+    const device = this.activeOnlinePhone();
     const shotStarted = Date.now();
-    const pngBuffer = await this.adb.screenshot(device.serial);
+    const pngBuffer = await this.captureDevicePng(device);
     const screenshotMs = Date.now() - shotStarted;
 
     const full = nativeImage.createFromBuffer(pngBuffer);
@@ -2001,6 +2362,7 @@ export class DeviceManager {
     const rawSize = full.getSize();
     const deviceSize = device.resolution ?? rawSize;
     const resized = rawSize.width > 720 ? full.resize({ width: 720, quality: 'good' }) : full;
+    const resizedSize = resized.getSize();
     const imageBase64 = resized.toJPEG(82).toString('base64');
 
     const modelStarted = Date.now();
@@ -2009,31 +2371,79 @@ export class DeviceManager {
       imageBase64,
       width: deviceSize.width,
       height: deviceSize.height,
+      imageWidth: resizedSize.width,
+      imageHeight: resizedSize.height,
       model: input.model,
+      provider: input.provider ?? this.settings.visionProvider,
+      apiUrl: input.apiUrl ?? (this.settings.visionApiUrl || undefined),
+      apiKey: input.apiKey,
     });
     const modelMs = Date.now() - modelStarted;
 
     const minConfidence = typeof input.minConfidence === 'number' ? input.minConfidence : 0.45;
     const allowDestructive = Boolean(input.allowDestructive);
+    const confirmMoney = Boolean(input.confirmMoney);
+    const safetyMode: SafetyMode = input.safetyMode ?? this.settings.safetyMode;
+    const screenFingerprint = createHash('sha256').update(imageBase64).digest('hex').slice(0, 16);
     const lowConfidence = !grounded.found || grounded.confidence < minConfidence;
-    const safetyBlock = grounded.found && ((grounded.destructive && !allowDestructive) || lowConfidence);
+
+    const guard = this.visionGuards.get(device.id) ?? new ActionSafetyGuard();
+    this.visionGuards.set(device.id, guard);
+    const safetyDecision = grounded.found
+      ? guard.evaluate({
+          label: grounded.label,
+          goal: input.goal,
+          mode: safetyMode,
+          allowDestructive,
+          confirmMoney,
+          screenFingerprint,
+          modelFlaggedDestructive: grounded.destructive,
+        })
+      : { allowed: false, category: 'safe' as const, requiresConfirmation: false };
+
+    const safetyBlock =
+      grounded.found && (!safetyDecision.allowed || lowConfidence);
     const blockedBySafety = Boolean(input.execute) && safetyBlock;
 
     let executed = false;
     let hint: string | undefined;
     if (!grounded.found) {
       hint = 'No matching UI element was visible on the current screen.';
-    } else if (grounded.destructive && !allowDestructive) {
-      hint = 'Marked destructive; pass allowDestructive: true to allow tapping.';
+    } else if (!safetyDecision.allowed) {
+      hint = safetyDecision.message;
     } else if (lowConfidence) {
       hint = `Confidence ${Math.round(grounded.confidence * 100)}% is below the ${Math.round(minConfidence * 100)}% threshold.`;
     }
 
     if (input.execute && !blockedBySafety && grounded.found && grounded.pixel) {
+      if (device.id !== this.activeId) throw new BridgeRequestError('Vision target changed.', 409);
       if (this.artemisBusySerials.has(device.serial)) {
         throw new Error('Stop the active ARTEMIS task before sending Vision taps.');
       }
-      await this.adb.tap(device.serial, grounded.pixel.x, grounded.pixel.y);
+      const nx = grounded.pixel.x / Math.max(1, deviceSize.width);
+      const ny = grounded.pixel.y / Math.max(1, deviceSize.height);
+      if (this.mirrorController?.isActiveFor(device.id)) {
+        await this.mirrorController.tap(nx, ny, deviceSize.width, deviceSize.height);
+      } else if (device.platform === 'android') {
+        await this.adb.tap(device.serial, grounded.pixel.x, grounded.pixel.y);
+      } else {
+        const esp32 = this.esp32ForDevice(device);
+        if (esp32) {
+          await esp32.tap(nx, ny);
+        } else if (this.bleReadyFor(device.id)) {
+          await this.bleHid.tap(nx, ny);
+        } else if (this.ios.canTap) {
+          const pts = this.inputSize(device);
+          await this.ios.tap(device.serial, nx * pts.width, ny * pts.height);
+        } else {
+          throw new Error('No iPhone touch transport is active (ESP32, BLE HID, or idb).');
+        }
+      }
+      guard.recordExecuted({
+        label: grounded.label,
+        category: safetyDecision.category,
+        screenFingerprint,
+      });
       executed = true;
       this.log(
         'info',
@@ -2066,8 +2476,11 @@ export class DeviceManager {
       label: grounded.label,
       reason: grounded.reason,
       confidence: grounded.confidence,
-      destructive: grounded.destructive,
+      destructive: grounded.destructive || safetyDecision.category === 'destructive',
       blockedBySafety,
+      safetyMode,
+      safetyCategory: safetyDecision.category,
+      ...(safetyDecision.blockedReason ? { blockedReason: safetyDecision.blockedReason } : {}),
       executed,
       pixel: grounded.pixel,
       normalized: grounded.normalized,
@@ -2196,14 +2609,13 @@ export class DeviceManager {
 
   async capturePhoneScreen(request: ScreenshotRequest): Promise<Screenshot> {
     const device = this.activeDevice;
-    if (!device || device.platform !== 'android' || device.isDemo) {
-      throw new Error('Connect a real Android phone to capture its screen.');
+    if (!device || device.isDemo) {
+      throw new Error('Connect a real phone to capture its screen.');
     }
-    const result = await this.adb.run(['-s', device.serial, 'exec-out', 'screencap', '-p'], 20_000);
-    if (result.stdout.length < 1_000) throw new Error('The phone returned an empty screenshot.');
+    const png = await this.captureDevicePng(device);
     return this.captureScreenshot({
       ...request,
-      dataUrl: `data:image/png;base64,${result.stdout.toString('base64')}`,
+      dataUrl: `data:image/png;base64,${png.toString('base64')}`,
       quiet: request.quiet ?? true,
     });
   }
@@ -2281,20 +2693,39 @@ export class DeviceManager {
     return nodes;
   }
 
-  /** Raw PNG of the real Android screen, without touching the Library. */
-  private async androidScreencap(): Promise<Buffer> {
-    const device = this.activeDevice;
-    if (!device || device.platform !== 'android' || device.isDemo) {
-      throw new Error('Connect a real Android phone to read its screen.');
+  /** Grab a live PNG from the active WebCodecs mirror first (~40ms), else adb / ios bridge. */
+  private async captureDevicePng(device: DeviceInfo): Promise<Buffer> {
+    if (this.mirrorController?.isActiveFor(device.id)) {
+      const grabbed = await this.mirrorController.grabFrame().catch(() => null);
+      if (grabbed && grabbed.png.length > 500) {
+        return grabbed.png;
+      }
     }
-    const result = await this.adb.run(['-s', device.serial, 'exec-out', 'screencap', '-p'], 20_000);
-    if (result.stdout.length < 1_000) throw new Error('The phone returned an empty screenshot.');
-    return result.stdout;
+    if (device.platform === 'android') {
+      const result = await this.adb.run(['-s', device.serial, 'exec-out', 'screencap', '-p'], 20_000);
+      if (result.stdout.length < 1_000) throw new Error('The phone returned an empty screenshot.');
+      return result.stdout;
+    }
+    if (this.ios.canScreenshot && !device.id.startsWith('ios:esp32:')) {
+      return await this.ios.screenshot(device.serial);
+    }
+    throw new Error(
+      'Start Live Mirror (ESP32-S3 or AirPlay) or connect USB iPhone with libimobiledevice/idb to read the iPhone screen.',
+    );
+  }
+
+  /** Raw PNG of the active real screen, without touching the Library. */
+  private async activeScreenPng(): Promise<Buffer> {
+    const device = this.activeDevice;
+    if (!device || device.isDemo) {
+      throw new Error('Connect a real phone to read its screen.');
+    }
+    return await this.captureDevicePng(device);
   }
 
   /** OCR of what is on screen right now; used when the UI tree hides text. */
   async ocrCurrentScreen(): Promise<OcrBox[]> {
-    const png = await this.androidScreencap();
+    const png = await this.activeScreenPng();
     const image = nativeImage.createFromBuffer(png);
     if (image.isEmpty()) throw new Error('The phone screenshot could not be decoded for OCR.');
     const path = join(app.getPath('temp'), `phoneexplorer-ocr-${process.pid}-${Date.now()}.png`);
@@ -2312,7 +2743,7 @@ export class DeviceManager {
    * saved to the Library, so looping agents do not flood the user's folders.
    */
   async viewScreen(maxWidth: number): Promise<{ image: string; width: number; height: number }> {
-    const image = nativeImage.createFromBuffer(await this.androidScreencap());
+    const image = nativeImage.createFromBuffer(await this.activeScreenPng());
     if (image.isEmpty()) throw new Error('The phone screenshot could not be decoded.');
     const size = image.getSize();
     const scaled = size.width > maxWidth ? image.resize({ width: maxWidth, quality: 'good' }) : image;
@@ -2339,41 +2770,151 @@ export class DeviceManager {
    * failed rather than reporting it as passed.
    */
   automationInput(): AutomationInput {
-    const androidDevice = (): DeviceInfo => {
+    const realDevice = (): DeviceInfo => {
       const device = this.activeDevice;
-      if (!device || device.isDemo || device.platform !== 'android') {
-        throw new Error('Automation needs a connected Android phone.');
+      if (!device || device.isDemo) {
+        throw new Error('Automation needs a connected physical phone.');
       }
       if (!device.capabilities.input) throw new Error(`${device.name} does not accept input.`);
       return device;
     };
     return {
       tap: async (nx, ny) => {
-        const device = androidDevice();
+        const device = realDevice();
+        if (this.mirrorController?.isActiveFor(device.id)) {
+          const size = this.gestureSize(device);
+          await this.mirrorController.tap(nx, ny, size.width, size.height);
+          return;
+        }
+        if (device.platform === 'android') {
+          const point = this.toDevicePoint(nx, ny);
+          await this.adb.tap(device.serial, point.x, point.y);
+          return;
+        }
+        const esp32 = this.esp32ForDevice(device);
+        if (esp32) {
+          await esp32.tap(nx, ny);
+          return;
+        }
+        if (this.bleReadyFor(device.id)) {
+          await this.bleHid.tap(nx, ny);
+          return;
+        }
         const point = this.toDevicePoint(nx, ny);
-        await this.adb.tap(device.serial, point.x, point.y);
+        await this.ios.tap(device.serial, point.x, point.y);
       },
       longPress: async (nx, ny, durationMs = 700) => {
-        const device = androidDevice();
+        const device = realDevice();
+        if (this.mirrorController?.isActiveFor(device.id)) {
+          const size = this.gestureSize(device);
+          await this.mirrorController.longPress(nx, ny, durationMs, size.width, size.height);
+          return;
+        }
+        if (device.platform === 'android') {
+          const point = this.toDevicePoint(nx, ny);
+          await this.adb.swipe(device.serial, point.x, point.y, point.x, point.y, durationMs);
+          return;
+        }
+        const esp32 = this.esp32ForDevice(device);
+        if (esp32) {
+          await esp32.longPress(nx, ny, durationMs);
+          return;
+        }
+        if (this.bleReadyFor(device.id)) {
+          await this.bleHid.longPress(nx, ny, durationMs);
+          return;
+        }
         const point = this.toDevicePoint(nx, ny);
-        await this.adb.swipe(device.serial, point.x, point.y, point.x, point.y, durationMs);
+        await this.ios.swipe(device.serial, point.x, point.y, point.x, point.y, durationMs);
       },
       swipe: async (x1, y1, x2, y2, durationMs = 320) => {
-        const device = androidDevice();
+        const device = realDevice();
+        if (this.mirrorController?.isActiveFor(device.id)) {
+          const size = this.gestureSize(device);
+          await this.mirrorController.swipe(x1, y1, x2, y2, durationMs, size.width, size.height);
+          return;
+        }
+        if (device.platform === 'android') {
+          const start = this.toDevicePoint(x1, y1);
+          const end = this.toDevicePoint(x2, y2);
+          await this.adb.swipe(device.serial, start.x, start.y, end.x, end.y, durationMs);
+          return;
+        }
+        const esp32 = this.esp32ForDevice(device);
+        if (esp32) {
+          await esp32.swipe(x1, y1, x2, y2, durationMs);
+          return;
+        }
+        if (this.bleReadyFor(device.id)) {
+          await this.bleHid.swipe(x1, y1, x2, y2, durationMs);
+          return;
+        }
         const start = this.toDevicePoint(x1, y1);
         const end = this.toDevicePoint(x2, y2);
-        await this.adb.swipe(device.serial, start.x, start.y, end.x, end.y, durationMs);
+        await this.ios.swipe(device.serial, start.x, start.y, end.x, end.y, durationMs);
       },
       press: async (key) => {
-        await this.adb.key(androidDevice().serial, KEYCODES[key]);
+        const device = realDevice();
+        if (this.mirrorController?.isActiveFor(device.id)) {
+          await this.mirrorController.press(key);
+          return;
+        }
+        if (device.platform === 'android') {
+          await this.adb.key(device.serial, KEYCODES[key]);
+          return;
+        }
+        const esp32 = this.esp32ForDevice(device);
+        if (esp32) {
+          await esp32.press(key);
+          return;
+        }
+        if (this.bleReadyFor(device.id)) {
+          await this.bleHid.press(key);
+          return;
+        }
+        const size = this.inputSize(device);
+        if (key === 'home') {
+          await this.ios.swipe(device.serial, size.width / 2, size.height * 0.985, size.width / 2, size.height * 0.58, 220);
+          return;
+        }
+        if (key === 'back') {
+          await this.ios.swipe(device.serial, Math.max(2, size.width * 0.015), size.height / 2, size.width * 0.42, size.height / 2, 200);
+          return;
+        }
+        throw new Error(`Key "${key}" is not supported on this iOS bridge.`);
       },
       typeText: async (text) => {
-        await this.adb.typeText(androidDevice().serial, text);
+        const device = realDevice();
+        if (this.mirrorController?.isActiveFor(device.id)) {
+          await this.mirrorController.typeText(text);
+          return;
+        }
+        if (device.platform === 'android') {
+          await this.adb.typeText(device.serial, text);
+          return;
+        }
+        const esp32 = this.esp32ForDevice(device);
+        if (esp32) {
+          await esp32.typeText(text);
+          return;
+        }
+        if (this.bleReadyFor(device.id)) {
+          await this.bleHid.typeText(text);
+          return;
+        }
+        throw new Error('iPhone text input requires an ESP32-S3 or macOS BLE HID connection.');
       },
       openApp: async (packageId) => {
-        const device = androidDevice();
+        const device = realDevice();
         const catalog = CATALOG.find((app) => app.id === packageId) ?? findAppByPackage(packageId);
-        await this.adb.launch(device.serial, catalog?.androidPackage ?? packageId);
+        if (device.platform === 'android') {
+          await this.adb.launch(device.serial, catalog?.androidPackage ?? packageId);
+          return;
+        }
+        if (!this.ios.canLaunch) {
+          throw new Error('App launch on iOS requires idb or Xcode devicectl.');
+        }
+        await this.ios.launch(device.serial, catalog?.iosBundleId ?? packageId);
       },
     };
   }
@@ -2694,11 +3235,12 @@ export class DeviceManager {
         const demo = this.activeDemo;
         if (demo?.tap(point.x, point.y)) this.sendDemoFrame(true);
       } else if (device.platform === 'android') {
-        // Single touch stays on adb: it is the proven path on every device.
-        // scrcpy is reserved for the gestures adb cannot express (pinch).
         await this.adb.tap(device.serial, point.x, point.y);
       } else {
-        await this.ios.tap(device.serial, point.x, point.y);
+        const esp32 = this.esp32ForDevice(device);
+        if (esp32) await esp32.tap(nx, ny);
+        else if (this.bleReadyFor(device.id)) await this.bleHid.tap(nx, ny);
+        else await this.ios.tap(device.serial, point.x, point.y);
       }
     } catch (error) {
       this.log('error', 'Tap failed', messageOf(error));
@@ -2722,7 +3264,10 @@ export class DeviceManager {
       if (device.platform === 'android') {
         await this.adb.swipe(device.serial, point.x, point.y, point.x, point.y, durationMs);
       } else {
-        await this.ios.swipe(device.serial, point.x, point.y, point.x, point.y, durationMs);
+        const esp32 = this.esp32ForDevice(device);
+        if (esp32) await esp32.longPress(nx, ny, durationMs);
+        else if (this.bleReadyFor(device.id)) await this.bleHid.longPress(nx, ny, durationMs);
+        else await this.ios.swipe(device.serial, point.x, point.y, point.x, point.y, durationMs);
       }
     } catch (error) {
       this.log('error', 'Long press failed', messageOf(error));
@@ -2792,7 +3337,14 @@ export class DeviceManager {
       if (device.platform === 'android') {
         await this.adb.swipe(device.serial, x1, y1, x2, y2, 220);
       } else {
-        await this.ios.swipe(device.serial, x1, y1, x2, y2, 220);
+        const esp32 = this.esp32ForDevice(device);
+        if (esp32) {
+          await esp32.swipe(x1 / size.width, y1 / size.height, x2 / size.width, y2 / size.height, 220);
+        } else if (this.bleReadyFor(device.id)) {
+          await this.bleHid.swipe(x1 / size.width, y1 / size.height, x2 / size.width, y2 / size.height, 220);
+        } else {
+          await this.ios.swipe(device.serial, x1, y1, x2, y2, 220);
+        }
       }
     } catch (error) {
       this.log('error', 'Scroll failed', messageOf(error));
@@ -2862,7 +3414,10 @@ export class DeviceManager {
       } else if (device.platform === 'android') {
         await this.adb.swipe(device.serial, start.x, start.y, end.x, end.y, durationMs);
       } else {
-        await this.ios.swipe(device.serial, start.x, start.y, end.x, end.y, durationMs);
+        const esp32 = this.esp32ForDevice(device);
+        if (esp32) await esp32.swipe(x1, y1, x2, y2, durationMs);
+        else if (this.bleReadyFor(device.id)) await this.bleHid.swipe(x1, y1, x2, y2, durationMs);
+        else await this.ios.swipe(device.serial, start.x, start.y, end.x, end.y, durationMs);
       }
     } catch (error) {
       this.log('error', 'Swipe failed', messageOf(error));
@@ -2881,6 +3436,15 @@ export class DeviceManager {
     if (device.platform === 'ios') {
       const size = this.inputSize(device);
       try {
+        const esp32 = this.esp32ForDevice(device);
+        if (esp32) {
+          await esp32.press(key);
+          return;
+        }
+        if (this.bleReadyFor(device.id)) {
+          await this.bleHid.press(key);
+          return;
+        }
         if (key === 'home') {
           // Modern iPhones expose Home as an upward swipe from the bottom edge.
           await this.ios.swipe(
@@ -2924,7 +3488,24 @@ export class DeviceManager {
       return;
     }
     if (device.platform === 'ios') {
-      this.toast('info', 'iOS typing needs a WebDriverAgent session', 'Not part of stage 01.');
+      try {
+        const esp32 = this.esp32ForDevice(device);
+        if (esp32) {
+          await esp32.typeText(text);
+          return;
+        }
+        if (this.bleReadyFor(device.id)) {
+          await this.bleHid.typeText(text);
+          return;
+        }
+        this.toast(
+          'info',
+          'Connect ESP32-S3 or BLE HID for iPhone typing',
+          'Enable macOS BLE HID or pair an ESP32-S3 board in Connect.',
+        );
+      } catch (error) {
+        this.toast('error', 'iPhone typing failed', messageOf(error));
+      }
       return;
     }
     // eslint-disable-next-line no-control-regex -- ASCII-only guard for adb input

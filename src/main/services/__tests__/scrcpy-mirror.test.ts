@@ -38,4 +38,20 @@ describe('ScrcpyMirror lifecycle', () => {
     expect(events.onStatus).toHaveBeenCalledWith('starting');
     expect(events.onStatus).toHaveBeenCalledWith('error', expect.any(String));
   });
+
+  it('uses the current encoded size for automation, including rotation', async () => {
+    const mirror = new ScrcpyMirror(sink());
+    const injectTouch = vi.fn(async () => undefined);
+    const video = { width: 864, height: 1920 };
+    Object.assign(mirror, { writer: { injectTouch }, video });
+    await mirror.tapNormalized(1, 1, 1080, 2400);
+    expect(injectTouch).toHaveBeenCalledWith(expect.objectContaining({
+      videoWidth: 864, videoHeight: 1920, pointerX: 863, pointerY: 1919,
+    }));
+    Object.assign(video, { width: 1920, height: 864 });
+    await mirror.swipeNormalized(0, 0, 1, 1, 32, 2400, 1080);
+    expect(injectTouch).toHaveBeenLastCalledWith(expect.objectContaining({
+      videoWidth: 1920, videoHeight: 864, pointerX: 1919, pointerY: 863,
+    }));
+  });
 });

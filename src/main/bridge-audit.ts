@@ -1,7 +1,13 @@
+import type {
+  ArtemisExplorerMode,
+  ArtemisProfile,
+  ArtemisVerificationLevel,
+  SafetyMode,
+  VisionProvider,
+} from '../shared/types';
 import { existsSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
-import type { ArtemisExplorerMode, ArtemisProfile, ArtemisVerificationLevel } from '../shared/types';
 import { BridgeRequestError } from './bridge-errors';
 import { defaultArtefactRoot } from './services/audit-library';
 import type { AuditSpec } from './services/audit-runner';
@@ -19,6 +25,7 @@ export const AUDIT_POST_PATHS = new Set([
   '/v1/cdp/targets',
   '/v1/cdp/inspect',
   '/v1/audit/run',
+  '/v1/audit/parity',
   '/v1/vision/ground',
   '/v1/artemis/daemon/start',
   '/v1/artemis/daemon/stop',
@@ -84,6 +91,26 @@ export function validateBridgeOutputDir(
   return canonicalTarget;
 }
 
+function bridgeSpec(spec: unknown, allowBackend: boolean, skipBackend: boolean): AuditSpec {
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec)) {
+    throw new BridgeRequestError('spec must be an AuditSpec object.');
+  }
+  const typedSpec = spec as AuditSpec;
+  if (typeof typedSpec.name !== 'string' || !Array.isArray(typedSpec.steps)) {
+    throw new BridgeRequestError('spec must include name and steps array.');
+  }
+  const hasBackendCommand =
+    Array.isArray(typedSpec.backendCommand) && typedSpec.backendCommand.length > 0;
+  if (hasBackendCommand && !skipBackend && !allowBackend) {
+    throw new BridgeRequestError(
+      'spec.backendCommand is disabled over the MCP bridge by default. Pass skipBackend: true or set PHONEEXPLORER_ALLOW_AUDIT_BACKEND=1.',
+    );
+  }
+  return allowBackend
+    ? typedSpec
+    : { ...typedSpec, backendCommand: undefined };
+}
+
 export function createAuditRoutes(manager: DeviceManager) {
   return {
     async handleGet(path: string, url: URL): Promise<Record<string, unknown>> {
@@ -114,10 +141,13 @@ export function createAuditRoutes(manager: DeviceManager) {
     },
 
     async handlePost(path: string, input: Record<string, unknown>): Promise<Record<string, unknown>> {
+      const targetDevice = optionalText(input.deviceId, 200);
       if (path === '/v1/cdp/targets') {
+        await manager.resolveTargetDevice(targetDevice);
         return { ...(await manager.cdpTargets({ socket: optionalText(input.socket, 200) })) };
       }
       if (path === '/v1/cdp/inspect') {
+        await manager.resolveTargetDevice(targetDevice);
         return {
           ...(await manager.cdpInspect({
             urlFilter: optionalText(input.urlFilter, 300),
@@ -131,31 +161,15 @@ export function createAuditRoutes(manager: DeviceManager) {
         };
       }
       if (path === '/v1/audit/run') {
-        const spec = input.spec;
-        if (!spec || typeof spec !== 'object' || Array.isArray(spec)) {
-          throw new BridgeRequestError('spec must be an AuditSpec object.');
-        }
-        const typedSpec = spec as AuditSpec;
-        if (typeof typedSpec.name !== 'string' || !Array.isArray(typedSpec.steps)) {
-          throw new BridgeRequestError('spec must include name and steps array.');
-        }
         const allowBackend = process.env.PHONEEXPLORER_ALLOW_AUDIT_BACKEND === '1';
-        const hasBackendCommand =
-          Array.isArray(typedSpec.backendCommand) && typedSpec.backendCommand.length > 0;
         const skipBackend = optionalBoolean(input.skipBackend, 'skipBackend', false);
-        if (hasBackendCommand && !skipBackend && !allowBackend) {
-          throw new BridgeRequestError(
-            'spec.backendCommand is disabled over the MCP bridge by default. Pass skipBackend: true or set PHONEEXPLORER_ALLOW_AUDIT_BACKEND=1.',
-          );
-        }
-        const safeSpec: AuditSpec = allowBackend
-          ? typedSpec
-          : { ...typedSpec, backendCommand: undefined };
+        const safeSpec = bridgeSpec(input.spec, allowBackend, skipBackend);
         const allowedRoots = [tmpdir(), defaultArtefactRoot()];
         if (typeof manager.getArtefactsFolder === 'function') {
           allowedRoots.push(await manager.getArtefactsFolder());
         }
         const outputDir = validateBridgeOutputDir(optionalText(input.outputDir, 500), allowedRoots);
+        if (targetDevice) await manager.resolveTargetDevice(targetDevice);
         const rawLoop =
           input.loop && typeof input.loop === 'object' && !Array.isArray(input.loop)
             ? (input.loop as Record<string, unknown>)
@@ -180,12 +194,46 @@ export function createAuditRoutes(manager: DeviceManager) {
           handoff: res.published?.handoff ?? null,
         };
       }
+      if (path === '/v1/audit/parity') {
+        const allowBackend = process.env.PHONEEXPLORER_ALLOW_AUDIT_BACKEND === '1';
+        const skipBackend = optionalBoolean(input.skipBackend, 'skipBackend', false);
+        const safeSpec = bridgeSpec(input.spec, allowBackend, skipBackend);
+        const iosSpec = input.iosSpec === undefined
+          ? undefined
+          : bridgeSpec(input.iosSpec, allowBackend, skipBackend);
+        return (await manager.runParityAudit({
+          spec: safeSpec,
+          iosSpec,
+          androidDeviceId: optionalText(input.androidDeviceId, 200),
+          iosDeviceId: optionalText(input.iosDeviceId, 200),
+          skipBackend: !allowBackend || skipBackend,
+          saveToLibrary: optionalBoolean(input.saveToLibrary, 'saveToLibrary', true),
+        })) as unknown as Record<string, unknown>;
+      }
       if (path === '/v1/vision/ground') {
+        await manager.resolveTargetDevice(targetDevice);
+        const rawMode = optionalText(input.safetyMode, 20);
+        const safetyMode =
+          rawMode === 'ask' || rawMode === 'auto' || rawMode === 'always'
+            ? (rawMode as SafetyMode)
+            : undefined;
+        const rawProvider = optionalText(input.provider, 40);
+        const provider =
+          rawProvider === 'ollama' ||
+          rawProvider === 'openai-compatible' ||
+          rawProvider === 'manina-locate'
+            ? (rawProvider as VisionProvider)
+            : undefined;
         return (await manager.visionGround({
           goal: text(input.goal, 'goal', 300),
           execute: optionalBoolean(input.execute, 'execute', false),
           minConfidence: optionalNumber(input.minConfidence, 'minConfidence', 0, 1),
           allowDestructive: optionalBoolean(input.allowDestructive, 'allowDestructive', false),
+          confirmMoney: optionalBoolean(input.confirmMoney, 'confirmMoney', false),
+          safetyMode,
+          provider,
+          apiUrl: optionalText(input.apiUrl, 500),
+          apiKey: optionalText(input.apiKey, 500),
           model: optionalText(input.model, 120),
           includeImage: optionalBoolean(input.includeImage, 'includeImage', true),
         })) as unknown as Record<string, unknown>;
@@ -212,6 +260,7 @@ export function createAuditRoutes(manager: DeviceManager) {
         if (rawExplorer && !['flash', 'pro', 'ultra'].includes(rawExplorer)) {
           throw new BridgeRequestError('explorerMode must be flash, pro, or ultra.');
         }
+        await manager.resolveTargetDevice(targetDevice);
         return (await manager.artemisRun({
           goal: text(input.goal, 'goal', 500),
           profile: rawProfile as ArtemisProfile,

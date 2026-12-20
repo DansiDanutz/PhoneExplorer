@@ -7,61 +7,24 @@
 
   root.classList.add('js');
 
-  // Star gate: the Mac download unlocks once the repo reaches STAR_GOAL stars.
-  const STAR_GOAL = 100;
-  const STAR_CACHE_KEY = 'phoneexplorer:stars:v1';
-  const STAR_CACHE_TTL_MS = 5 * 60 * 1000;
+  // Ensure Mac download links are unlocked immediately and optionally display the live star count.
   const REPO_API = 'https://api.github.com/repos/DansiDanutz/PhoneExplorer';
   const RELEASES_URL = 'https://github.com/DansiDanutz/PhoneExplorer/releases/latest';
-  const downloads = document.querySelectorAll('[data-download]');
-  downloads.forEach((link) => link.setAttribute('data-locked', ''));
+  document.querySelectorAll('[data-download]').forEach((link) => {
+    link.removeAttribute('data-locked');
+    link.href = RELEASES_URL;
+  });
 
-  const applyStars = (stars) => {
-    if (!Number.isInteger(stars)) return;
-    const unlocked = stars >= STAR_GOAL;
-    downloads.forEach((link) => {
-      const label = link.querySelector('[data-download-label]');
-      if (unlocked) {
-        link.removeAttribute('data-locked');
-        link.href = RELEASES_URL;
-        if (label) label.textContent = 'Download for Mac';
-      } else if (label) {
-        label.textContent = `Download for Mac · ${stars} / ${STAR_GOAL} ★`;
-      }
-    });
-    document.querySelectorAll('[data-download-note]').forEach((note) => {
-      if (unlocked) note.textContent = `Unlocked by ${stars} stars. Signed and notarized by Apple for macOS.`;
-    });
-  };
-
-  if (downloads.length && 'fetch' in window) {
-    let cachedStars = null;
-    try {
-      const raw = sessionStorage.getItem(STAR_CACHE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Number.isInteger(parsed?.stars) && Date.now() - Number(parsed.ts) < STAR_CACHE_TTL_MS) {
-          cachedStars = parsed.stars;
-        }
-      }
-    } catch {
-      // sessionStorage may be unavailable in private contexts.
-    }
-    if (cachedStars !== null) {
-      applyStars(cachedStars);
-    } else {
-      fetch(REPO_API, { headers: { Accept: 'application/vnd.github+json' } })
-        .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`GitHub ${response.status}`))))
-        .then(({ stargazers_count: stars }) => {
-          applyStars(stars);
-          try {
-            sessionStorage.setItem(STAR_CACHE_KEY, JSON.stringify({ stars, ts: Date.now() }));
-          } catch {
-            // ignore storage quota errors
-          }
-        })
-        .catch(() => { /* Offline or rate-limited: the locked button still links to the stargazers page. */ });
-    }
+  if ('fetch' in window) {
+    fetch(REPO_API, { headers: { Accept: 'application/vnd.github+json' } })
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`GitHub ${response.status}`))))
+      .then(({ stargazers_count: stars }) => {
+        if (!Number.isInteger(stars)) return;
+        document.querySelectorAll('[data-github-stars]').forEach((el) => {
+          el.textContent = ` · ★ ${stars}`;
+        });
+      })
+      .catch(() => { /* Offline or rate-limited: fail silently. */ });
   }
 
   // Copy-to-clipboard for code blocks.
@@ -113,7 +76,7 @@
     });
   }, { passive: true });
 
-  // Screenshot cards lean toward the pointer.
+  // Screenshot and architecture cards lean toward the pointer.
   document.querySelectorAll('.tilt-card').forEach((card) => {
     card.addEventListener('pointermove', (event) => {
       const box = card.getBoundingClientRect();

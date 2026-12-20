@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs';
 import type { AndroidKeyCode, AndroidKeyEventMeta, ScrcpyControlMessageWriter } from '@yume-chan/scrcpy';
-import { NAV_KEYCODES, type MirrorInput, type MirrorMode, type MirrorVideoPacket } from '../../shared/mirror-keys';
+import { NAV_KEYCODES, type MirrorInput, type MirrorMode, type MirrorNavKey, type MirrorVideoPacket } from '../../shared/mirror-keys';
+import { UhidTouchController } from './uhid-touch';
 
 /**
  * A full scrcpy session: H.264 video, control and clipboard over one adb
@@ -33,6 +34,8 @@ interface ClientLike {
   controller?: ScrcpyControlMessageWriter;
   clipboard?: ReadableStream<string>;
   videoStream?: Promise<{
+    width: number;
+    height: number;
     metadata: { codec: number };
     stream: ReadableStream<{ type: 'configuration' | 'data'; data: Uint8Array; keyframe?: boolean; pts?: bigint }>;
   }>;
@@ -49,6 +52,7 @@ export interface MirrorStartOptions {
   serial: string;
   mode: MirrorMode;
   serverPath: string;
+  inputMode?: 'uhid' | 'inject';
 }
 
 function messageOf(error: unknown): string {
@@ -56,8 +60,10 @@ function messageOf(error: unknown): string {
 }
 
 export class ScrcpyMirror {
+  private video: { width: number; height: number } | null = null;
   private client: ClientLike | null = null;
   private writer: ScrcpyControlMessageWriter | null = null;
+  private readonly uhid = new UhidTouchController();
   private token = 0;
   private buttons = 0;
   private clipboardSequence = 1n;
@@ -76,6 +82,10 @@ export class ScrcpyMirror {
 
   get serial(): string | null {
     return this.currentSerial;
+  }
+
+  get activeInputEngine(): 'uhid' | 'scrcpy' {
+    return this.currentMode === 'phone' && this.uhid.ready ? 'uhid' : 'scrcpy';
   }
 
   async start(options: MirrorStartOptions): Promise<void> {
@@ -160,18 +170,50 @@ export class ScrcpyMirror {
     this.client = client;
     this.writer = client.controller;
     this.buttons = 0;
+    if (!desktop && options.inputMode !== 'inject') {
+      const probe = async (command: string) =>
+        (await adb.subprocess.noneProtocol.spawnWaitText(command).catch(() => '')).trim();
+      const supported = await probe('test -c /dev/uhid && test -w /dev/uhid && echo supported');
+      if (token !== this.token) return;
+      if (supported === 'supported') {
+        const registered = await this.uhid.init(client.controller, async () => {
+          for (let attempt = 0; attempt < 8 && token === this.token; attempt++) {
+            const names = await probe('cat /proc/bus/input/devices');
+            if (names.includes('PhoneExplorer Touch') && names.includes('PhoneExplorer Keys')) return true;
+            await new Promise(resolve => setTimeout(resolve, 100));
+          }
+          return false;
+        });
+        if (token !== this.token) return;
+        if (!registered) {
+          // A failed UHID open can terminate the scrcpy controller. Do not reuse it.
+          this.client = null;
+          this.writer = null;
+          await client.close().catch(() => undefined);
+          if (token !== this.token) return;
+          this.sink.onLog('UHID unavailable. Restarting once with scrcpy injection.');
+          return this.connect({ ...options, inputMode: 'inject' }, token);
+        }
+        this.sink.onLog('Android registered both UHID devices.');
+      } else {
+        this.sink.onLog('UHID device unavailable. Using scrcpy injection.');
+      }
+    }
     void this.pumpOutput(client);
     void this.pumpClipboard(client);
     const finish = (): void => {
       if (this.client !== client) return;
       this.client = null;
       this.writer = null;
+      void this.uhid.destroy();
       this.sink.onStatus('stopped', 'The phone ended the mirror session.');
     };
     void client.exited.then(finish, finish);
 
-    const { metadata, stream } = await client.videoStream;
-    if (token !== this.token) return;
+    const video = await client.videoStream;
+    if (token !== this.token || this.client !== client) return;
+    this.video = video;
+    const { metadata, stream } = video;
     this.sink.onStatus('live', undefined, metadata.codec);
     void this.pumpVideo(stream, token);
   }
@@ -227,10 +269,12 @@ export class ScrcpyMirror {
 
   async stop(): Promise<void> {
     this.token += 1;
+    this.video = null;
     const client = this.client;
     this.client = null;
     this.writer = null;
     this.buttons = 0;
+    await this.uhid.destroy();
     if (client) {
       await client.close().catch(() => undefined);
       this.sink.onStatus('stopped');
@@ -278,6 +322,14 @@ export class ScrcpyMirror {
         else await this.pasteText(input.text);
         return;
       case 'nav': {
+        if (
+          this.currentMode === 'phone' &&
+          this.uhid.ready &&
+          (input.key === 'home' || input.key === 'back')
+        ) {
+          await this.uhid.pressNav(input.key);
+          return;
+        }
         const keyCode = NAV_KEYCODES[input.key] as AndroidKeyCode;
         await writer.injectKeyCode({ action: 0, keyCode, repeat: 0, metaState: 0 });
         await writer.injectKeyCode({ action: 1, keyCode, repeat: 0, metaState: 0 });
@@ -287,6 +339,155 @@ export class ScrcpyMirror {
         // Handled by the caller, which owns the Mac clipboard.
         return;
     }
+  }
+
+  /** Normalized automation tap routed via UHID when active, else scrcpy injectTouch. */
+  async tapNormalized(nx: number, ny: number, width: number, height: number): Promise<void> {
+    const writer = this.ensure();
+    if (this.currentMode === 'phone' && this.uhid.ready) {
+      await this.uhid.tap(nx, ny);
+      return;
+    }
+    if (this.video && this.video.width > 0 && this.video.height > 0) {
+      ({ width, height } = this.video);
+    }
+    const px = Math.round(Math.max(0, Math.min(1, nx)) * Math.max(1, width - 1));
+    const py = Math.round(Math.max(0, Math.min(1, ny)) * Math.max(1, height - 1));
+    await writer.injectTouch({
+      action: MOTION.Down,
+      pointerId: POINTER_FINGER,
+      pointerX: px,
+      pointerY: py,
+      videoWidth: width,
+      videoHeight: height,
+      pressure: 1,
+      buttons: 0,
+      actionButton: 0,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 28));
+    await writer.injectTouch({
+      action: MOTION.Up,
+      pointerId: POINTER_FINGER,
+      pointerX: px,
+      pointerY: py,
+      videoWidth: width,
+      videoHeight: height,
+      pressure: 0,
+      buttons: 0,
+      actionButton: 0,
+    });
+  }
+
+  async longPressNormalized(
+    nx: number,
+    ny: number,
+    durationMs: number,
+    width: number,
+    height: number,
+  ): Promise<void> {
+    const writer = this.ensure();
+    if (this.currentMode === 'phone' && this.uhid.ready) {
+      await this.uhid.tap(nx, ny, Math.max(300, durationMs));
+      return;
+    }
+    if (this.video && this.video.width > 0 && this.video.height > 0) {
+      ({ width, height } = this.video);
+    }
+    const px = Math.round(Math.max(0, Math.min(1, nx)) * Math.max(1, width - 1));
+    const py = Math.round(Math.max(0, Math.min(1, ny)) * Math.max(1, height - 1));
+    await writer.injectTouch({
+      action: MOTION.Down,
+      pointerId: POINTER_FINGER,
+      pointerX: px,
+      pointerY: py,
+      videoWidth: width,
+      videoHeight: height,
+      pressure: 1,
+      buttons: 0,
+      actionButton: 0,
+    });
+    await new Promise((resolve) => setTimeout(resolve, Math.max(300, durationMs)));
+    await writer.injectTouch({
+      action: MOTION.Up,
+      pointerId: POINTER_FINGER,
+      pointerX: px,
+      pointerY: py,
+      videoWidth: width,
+      videoHeight: height,
+      pressure: 0,
+      buttons: 0,
+      actionButton: 0,
+    });
+  }
+
+  async swipeNormalized(
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    durationMs: number,
+    width: number,
+    height: number,
+  ): Promise<void> {
+    const writer = this.ensure();
+    if (this.currentMode === 'phone' && this.uhid.ready) {
+      await this.uhid.swipe(x1, y1, x2, y2, durationMs);
+      return;
+    }
+    if (this.video && this.video.width > 0 && this.video.height > 0) {
+      ({ width, height } = this.video);
+    }
+    const steps = Math.max(4, Math.min(30, Math.round(durationMs / 16)));
+    const delay = Math.max(8, Math.round(durationMs / steps));
+    const sx = Math.max(0, Math.min(1, x1));
+    const sy = Math.max(0, Math.min(1, y1));
+    const ex = Math.max(0, Math.min(1, x2));
+    const ey = Math.max(0, Math.min(1, y2));
+    await writer.injectTouch({
+      action: MOTION.Down,
+      pointerId: POINTER_FINGER,
+      pointerX: Math.round(sx * Math.max(1, width - 1)),
+      pointerY: Math.round(sy * Math.max(1, height - 1)),
+      videoWidth: width,
+      videoHeight: height,
+      pressure: 1,
+      buttons: 0,
+      actionButton: 0,
+    });
+    for (let i = 1; i <= steps; i += 1) {
+      const t = i / steps;
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      await writer.injectTouch({
+        action: MOTION.Move,
+        pointerId: POINTER_FINGER,
+        pointerX: Math.round((sx + (ex - sx) * t) * Math.max(1, width - 1)),
+        pointerY: Math.round((sy + (ey - sy) * t) * Math.max(1, height - 1)),
+        videoWidth: width,
+        videoHeight: height,
+        pressure: 1,
+        buttons: 0,
+        actionButton: 0,
+      });
+    }
+    await writer.injectTouch({
+      action: MOTION.Up,
+      pointerId: POINTER_FINGER,
+      pointerX: Math.round(ex * Math.max(1, width - 1)),
+      pointerY: Math.round(ey * Math.max(1, height - 1)),
+      videoWidth: width,
+      videoHeight: height,
+      pressure: 0,
+      buttons: 0,
+      actionButton: 0,
+    });
+  }
+
+  async pressNav(key: MirrorNavKey): Promise<void> {
+    await this.send({ type: 'nav', key });
+  }
+
+  async typeText(text: string): Promise<void> {
+    await this.send({ type: 'text', text });
   }
 
   private async pointer(
@@ -306,6 +507,11 @@ export class ScrcpyMirror {
             : MOTION.Move;
     // A finger cannot hover; drop hover moves outside desktop mode.
     if (!mouse && action === MOTION.HoverMove) return;
+    if (!mouse && this.uhid.ready) {
+      const uhidAction = action === MOTION.Down ? 'down' : action === MOTION.Up ? 'up' : 'move';
+      await this.uhid.sendPointer(uhidAction, input.x, input.y);
+      return;
+    }
     const actionButton =
       input.action === 'down' ? buttons & ~previous : input.action === 'up' ? previous & ~buttons : 0;
     this.buttons = buttons;

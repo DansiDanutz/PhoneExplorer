@@ -11,15 +11,13 @@ rest of the README
 `;
 
 describe('applyStarGate', () => {
-  test('keeps the README unchanged below the star goal', () => {
-    // Arrange
-    const stars = STAR_GOAL - 1;
+  test('unlocks immediately when STAR_GOAL is 0', () => {
+    expect(STAR_GOAL).toBe(0);
+    const result = applyStarGate(LOCKED, 0);
 
-    // Act
-    const result = applyStarGate(LOCKED, stars);
-
-    // Assert
-    expect(result).toBe(LOCKED);
+    expect(result).toContain('releases/latest');
+    expect(result).toContain('Download for Mac');
+    expect(result).not.toContain('locked badge');
   });
 
   test('swaps in the download link once the goal is reached', () => {

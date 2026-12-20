@@ -230,3 +230,19 @@ development loop for every generated screen.
 Store URL schemes and store behavior are platform interfaces, not open-source projects;
 they are described here from the public Android/iOS documentation and from observing the
 devices' behavior. They can change without notice.
+
+## v0.4.0 Next-Level Upgrade Notes & Clean-Room IP Audit
+
+During the v0.4.0 upgrade we evaluated [`Manina-AI/manina`](https://github.com/Manina-AI/manina)
+and [`onehumanbeing/esp32-iphone-agent`](https://github.com/onehumanbeing/esp32-iphone-agent)
+alongside strict license hygiene:
+
+1. **Zero BUSL-1.1 / GPL / Non-Commercial Weight Contamination:**
+   - Zero source code or weights from `Manina-AI/manina` (BUSL-1.1) or Manina-4B-HD (Non-Commercial Research License 1.0) are copied or bundled.
+   - PhoneExplorer keeps pure **MIT** licensing. Local vision grounding defaults to Apache-2.0 Ollama models (`qwen3.5:4b` -> `qwen3-vl`), while opt-in BYOK OpenAI-compatible and user-configured locate URLs allow users to connect external endpoints at their discretion.
+   - AirPlay screen mirroring supports external user-installed subprocesses (`uxplay`) strictly out-of-process with zero GPL code linked.
+2. **MIT Attribution & Wireless iPhone Stack (`esp32-iphone-agent`):**
+   - Clean-room TypeScript implementation of Wire Protocol v1 interop for ESP32-S3 AirPlay H.264 (`:7201`) + TCP HID (`:7202`), honoring [`onehumanbeing/esp32-iphone-agent`](https://github.com/onehumanbeing/esp32-iphone-agent) (MIT License, Copyright © 2026 Henry Yuan).
+   - Complemented by a clean-room Swift `CoreBluetooth` HID-over-GATT peripheral (`native/macos/PhoneExplorerHidHelper`) and AssistiveTouch pointer calibration (`src/main/services/ios-pointer.ts`).
+3. **Architectural Leap:**
+   - Android Linux UHID virtual touchscreen + WebCodecs `VideoFrame.snapshot()` (~20–60 ms reads), stateful monetary/duplicate Safety Guard, multi-phone `deviceId` routing, private Tailscale Serve `POST /mcp` Streamable HTTP transport, and cross-platform Android vs iPhone Parity Audits (`phone_audit_parity`).

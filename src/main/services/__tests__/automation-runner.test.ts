@@ -54,6 +54,29 @@ function fakeDriver({ screens, ocr = [], uiError }: FakeOptions) {
 }
 
 describe('PhoneAutomation.snapshot', () => {
+  it.each(['tapOn', 'longPressOn'] as const)('blocks repeat %s across ref and text selectors', async (action) => {
+    const { driver, calls } = fakeDriver({ screens: [[
+      node('Send', { x: 0.2, y: 0.3 }), node('Cancel', { x: 0.4, y: 0.5 }),
+    ]] });
+    const automation = new PhoneAutomation(driver);
+    await automation.snapshot();
+    await automation[action]({ ref: '@e1' }, { goal: 'Send' });
+    await expect(automation[action]({ text: 'Send' }, { goal: 'Send' })).rejects.toThrow(/Blocked repeated/i);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('permits a new message beyond the first twenty layout nodes', async () => {
+    const screen = (value: string) => [
+      ...Array.from({ length: 22 }, () => node('', { x: 0, y: 0 }, { clickable: false })),
+      node(value, { x: 0.4, y: 0.6 }), node('Send', { x: 0.8, y: 0.6 }),
+    ];
+    const { driver, calls } = fakeDriver({ screens: [screen('A'), screen('A'), screen('B'), screen('B')] });
+    const automation = new PhoneAutomation(driver);
+    await automation.tapOn({ text: 'Send' });
+    await automation.tapOn({ text: 'Send' });
+    expect(calls).toHaveLength(2);
+  });
+
   it('stores refs so a later tap can use them', async () => {
     const { driver, calls } = fakeDriver({ screens: [[node('OK', { x: 0.3, y: 0.6 })]] });
     const automation = new PhoneAutomation(driver);

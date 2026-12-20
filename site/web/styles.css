@@ -116,6 +116,7 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.9em;
 .feature-num { font: 700 15px var(--font-display); color: var(--mint); letter-spacing: .1em; }
 .feature h3 { font-size: clamp(2rem, 1.3rem + 2.4vw, 3.2rem); margin: 10px 0 16px; }
 .feature p { color: var(--mute); }
+.feature code { font-size: .88em; color: var(--ink); background: var(--surface); padding: 1px 6px; border-radius: 6px; }
 .loop { counter-reset: loop; list-style: none; max-width: 1180px; margin: 48px auto 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); }
 .loop li { padding: 28px 24px 0 0; counter-increment: loop; }
 .loop li + li { padding-left: 24px; border-left: 1px solid var(--line); }
@@ -140,7 +141,8 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.9em;
 .ticks { list-style: none; padding: 0; margin: 22px 0 0; display: grid; gap: 10px; }
 .ticks li::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--mint-deep); margin-right: 12px; vertical-align: 2px; }
 .feature-shot { margin: 0; perspective: 1400px; }
-.tilt-card img { border-radius: 16px; box-shadow: 0 0 0 1px var(--line), 0 50px 100px -30px rgba(0, 0, 0, .9); transform: rotateX(var(--tx, 0deg)) rotateY(var(--ty, 0deg)) translateZ(0); transition: transform .5s var(--ease-out); }
+.tilt-card img,
+.tilt-card .arch-panel { border-radius: 16px; box-shadow: 0 0 0 1px var(--line), 0 50px 100px -30px rgba(0, 0, 0, .9); transform: rotateX(var(--tx, 0deg)) rotateY(var(--ty, 0deg)) translateZ(0); transition: transform .5s var(--ease-out); }
 .code { margin: 22px 0 0; padding: 18px 20px; border-radius: 14px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); overflow-x: auto; font-size: 14px; line-height: 1.6; color: #d7dbe0; }
 .code-wrap { position: relative; margin-top: 22px; }
 .code-wrap .code { margin-top: 0; padding-right: 76px; }
@@ -178,7 +180,7 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.9em;
   .phone, .orbit, .phone-glare, .floor { animation: none; }
   .phone { transform: rotateY(-14deg) rotateX(5deg); }
   .js .reveal-3d, .js .reveal-3d.in { opacity: 1; transform: none; animation: none; }
-  .scene-tilt, .tilt-card img { transition: none; }
+  .scene-tilt, .tilt-card img, .tilt-card .arch-panel { transition: none; }
 }
 
 /* Star-gated Mac download */
@@ -206,3 +208,163 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.9em;
   .agent-logos svg { width: 22px; height: 22px; }
 }
 @media (prefers-reduced-motion: reduce) { .agent-logos li { transition: none; } .agent-logos li:hover { transform: none; } }
+
+/* iPhone Next-Level architecture panel & v0.4.0 ecosystem cards */
+.arch-panel {
+  background: radial-gradient(90% 80% at 80% 10%, rgba(216, 255, 99, .08), transparent 60%), var(--surface);
+  padding: 28px;
+  display: grid;
+  gap: 16px;
+}
+.arch-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.arch-eyebrow {
+  font-size: 12px;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--mint);
+  font-weight: 600;
+}
+.arch-badge {
+  font: 600 12px var(--font-body);
+  padding: 4px 10px;
+  border-radius: 999px;
+  color: var(--mint);
+  background: color-mix(in srgb, var(--mint) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mint) 36%, transparent);
+}
+.arch-lanes {
+  display: grid;
+  gap: 12px;
+}
+.arch-lane {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg) 75%, transparent);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.arch-lane-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+.arch-lane-top strong {
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+  color: var(--ink);
+}
+.arch-lane-top span {
+  font-size: .78rem;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  color: var(--mint-deep);
+}
+.arch-lane p {
+  font-size: .9rem;
+  color: var(--mute);
+  line-height: 1.45;
+}
+.arch-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+}
+.arch-pill {
+  font-size: .78rem;
+  color: var(--mute);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.next-level { padding: var(--section) var(--gutter) 0; }
+.next-grid {
+  max-width: 1180px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+.next-card {
+  padding: 28px;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+.next-kicker {
+  font-size: 12px;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--mint);
+  font-weight: 600;
+}
+.next-card h3 {
+  font-size: 1.35rem;
+  line-height: 1.15;
+}
+.next-card p {
+  color: var(--mute);
+  font-size: .95rem;
+  line-height: 1.55;
+}
+.next-card code {
+  font-size: .85em;
+  color: var(--ink);
+  background: var(--bg);
+  padding: 1px 6px;
+  border-radius: 6px;
+}
+.next-card .code {
+  margin-top: 4px;
+  font-size: 12.5px;
+  padding: 14px 16px;
+  background: var(--bg);
+}
+.manifest-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.manifest-pills li {
+  font-size: .78rem;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  color: var(--ink);
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+.footer-links a {
+  color: var(--mute);
+  text-decoration: none;
+}
+.footer-links a:hover {
+  color: var(--ink);
+}
+.github-stars {
+  opacity: .9;
+}
+
+@media (max-width: 900px) {
+  .next-grid { grid-template-columns: 1fr; }
+}

@@ -28,6 +28,7 @@ export function LiveMirror({ mode, deviceName, onClose }: LiveMirrorProps): Reac
   const hostRef = useRef<HTMLDivElement>(null);
   const keyboardRef = useRef<HTMLTextAreaElement>(null);
   const stream = useMirrorStream(mode, hostRef);
+  const { captureFrame } = stream;
   const sizeRef = useRef(stream.size);
   sizeRef.current = stream.size;
   const desktop = mode === 'desktop';
@@ -152,6 +153,28 @@ export function LiveMirror({ mode, deviceName, onClose }: LiveMirrorProps): Reac
   useEffect(() => {
     if (stream.status === 'live') keyboardRef.current?.focus({ preventScroll: true });
   }, [stream.status]);
+
+  useEffect(() => {
+    return window.phone.onMirrorCaptureRequest(async (requestId) => {
+      try {
+        const frame = await captureFrame();
+        window.phone.sendMirrorCaptureResponse({
+          requestId,
+          dataUrl: frame?.dataUrl ?? null,
+          width: frame?.width ?? 0,
+          height: frame?.height ?? 0,
+        });
+      } catch (error) {
+        window.phone.sendMirrorCaptureResponse({
+          requestId,
+          dataUrl: null,
+          width: 0,
+          height: 0,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    });
+  }, [captureFrame]);
 
   const onKey = (event: React.KeyboardEvent<HTMLTextAreaElement>, action: 'down' | 'up'): void => {
     const shortcut = event.metaKey || event.ctrlKey;

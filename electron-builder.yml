@@ -18,6 +18,9 @@ extraResources:
     to: mcp
 electronDist: node_modules/electron/dist
 mac:
+  extraResources:
+    - from: .build/native/phoneexplorer-ble-hid
+      to: phoneexplorer-ble-hid
   category: public.app-category.developer-tools
   target:
     - dmg
@@ -27,6 +30,7 @@ mac:
   hardenedRuntime: true
   gatekeeperAssess: false
   extendInfo:
+    NSBluetoothAlwaysUsageDescription: Pair with an iPhone to send keyboard and pointer input.
     NSAppTransportSecurity:
       NSAllowsArbitraryLoads: false
       NSAllowsArbitraryLoadsInWebContent: true

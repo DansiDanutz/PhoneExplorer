@@ -1,3 +1,4 @@
+import type { SafetyMode } from '../shared/types';
 import { BridgeRequestError } from './bridge-errors';
 import type { DeviceManager } from './services/manager';
 import {
@@ -41,17 +42,16 @@ export const AUTOMATION_PATHS = new Set([
 ]);
 
 function driverFor(manager: DeviceManager): AutomationDriver {
-  // Failures must throw so a flow stops at the failing step.
-  const input = manager.automationInput();
+  // Resolve automationInput dynamically so deviceId switches route immediately.
   return {
     dumpUi: () => manager.dumpAndroidUi(),
     ocrScreen: () => manager.ocrCurrentScreen(),
-    tap: (x, y) => input.tap(x, y),
-    longPress: (x, y) => input.longPress(x, y),
-    swipe: (x1, y1, x2, y2, ms) => input.swipe(x1, y1, x2, y2, ms),
-    press: (key) => input.press(key),
-    typeText: (text) => input.typeText(text),
-    openApp: (pkg) => input.openApp(pkg),
+    tap: (x, y) => manager.automationInput().tap(x, y),
+    longPress: (x, y) => manager.automationInput().longPress(x, y),
+    swipe: (x1, y1, x2, y2, ms) => manager.automationInput().swipe(x1, y1, x2, y2, ms),
+    press: (key) => manager.automationInput().press(key),
+    typeText: (text) => manager.automationInput().typeText(text),
+    openApp: (pkg) => manager.automationInput().openApp(pkg),
     openUrl: (url) => manager.openUrlOnPhone(url),
     screenshot: async (label) => {
       const shot = await manager.capturePhoneScreen({
@@ -85,6 +85,17 @@ function unit(value: unknown, field: string): number {
   return value;
 }
 
+function safetyOptions(input: Record<string, unknown>, fallbackMode: SafetyMode) {
+  const rawMode = input.safetyMode;
+  const safetyMode: SafetyMode =
+    rawMode === 'ask' || rawMode === 'auto' || rawMode === 'always' ? rawMode : fallbackMode;
+  return {
+    safetyMode,
+    allowDestructive: bool(input.allowDestructive),
+    confirmMoney: bool(input.confirmMoney),
+  };
+}
+
 function direction(value: unknown): Direction {
   if (value === undefined) return 'down';
   if (typeof value !== 'string' || !DIRECTIONS.has(value as Direction)) {
@@ -94,11 +105,14 @@ function direction(value: unknown): Direction {
 }
 
 export interface AutomationRoutes {
+  beginRun(key: string): void;
   handle(path: string, input: Record<string, unknown>): Promise<Record<string, unknown>>;
 }
 
 export function createAutomationRoutes(manager: DeviceManager): AutomationRoutes {
-  const automation = new PhoneAutomation(driverFor(manager));
+  const driver = driverFor(manager);
+  const automations = new Map<string, PhoneAutomation>();
+  let automation = new PhoneAutomation(driver);
   let queue: Promise<unknown> = Promise.resolve();
   let pending = 0;
 
@@ -107,8 +121,11 @@ export function createAutomationRoutes(manager: DeviceManager): AutomationRoutes
   const requireDevice = (): void => {
     // Refs hold coordinates from one phone's screen; never reuse them on another.
     const key = manager.activeDeviceKey();
+    if (!key) throw new BridgeRequestError('No phone is selected.', 409);
     if (key !== refsDevice) {
+      automation = automations.get(key) ?? new PhoneAutomation(driver);
       automation.invalidateRefs();
+      automations.set(key, automation);
       refsDevice = key;
     }
     const state = manager.getState();
@@ -123,6 +140,9 @@ export function createAutomationRoutes(manager: DeviceManager): AutomationRoutes
     // Reject malformed or unsafe requests before looking for a phone.
     const flow = path === '/v1/flow' ? parseFlow(input.steps) : null;
     const url = path === '/v1/open-url' ? validateUrl(input.url) : null;
+    if (typeof input.deviceId === 'string' && input.deviceId.trim()) {
+      await manager.resolveTargetDevice(input.deviceId.trim().slice(0, 200));
+    }
     requireDevice();
     switch (path) {
       case '/v1/snapshot': {
@@ -141,10 +161,20 @@ export function createAutomationRoutes(manager: DeviceManager): AutomationRoutes
         };
       }
       case '/v1/tap-on':
-        return { tapped: await automation.tapOn(normalizeSelector(input.selector)) };
+        return {
+          tapped: await automation.tapOn(
+            normalizeSelector(input.selector),
+            safetyOptions(input, manager.getState().settings.safetyMode),
+          ),
+        };
       case '/v1/long-press': {
         if (input.selector !== undefined) {
-          return { pressed: await automation.longPressOn(normalizeSelector(input.selector)) };
+          return {
+            pressed: await automation.longPressOn(
+              normalizeSelector(input.selector),
+              safetyOptions(input, manager.getState().settings.safetyMode),
+            ),
+          };
         }
         const x = unit(input.x, 'x');
         const y = unit(input.y, 'y');
@@ -184,7 +214,12 @@ export function createAutomationRoutes(manager: DeviceManager): AutomationRoutes
         automation.invalidateRefs();
         return { opened: true };
       case '/v1/flow':
-        return { report: await automation.runFlow(flow as NonNullable<typeof flow>) };
+        return {
+          report: await automation.runFlow(
+            flow as NonNullable<typeof flow>,
+            safetyOptions(input, manager.getState().settings.safetyMode),
+          ),
+        };
       case '/v1/view':
         return await manager.viewScreen(
           boundedInt(input.maxWidth, 'maxWidth', VIEW_MIN_WIDTH, VIEW_MAX_WIDTH, VIEW_DEFAULT_WIDTH),
@@ -195,6 +230,10 @@ export function createAutomationRoutes(manager: DeviceManager): AutomationRoutes
   };
 
   return {
+    beginRun(key) {
+      automations.delete(key);
+      if (refsDevice === key) refsDevice = null;
+    },
     handle(path, input) {
       if (pending > MAX_PENDING) {
         return Promise.reject(
