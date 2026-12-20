@@ -1,5 +1,6 @@
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   app,
   BrowserWindow,
@@ -94,10 +95,13 @@ function createWindow(): BrowserWindow {
     return { action: 'deny' };
   });
 
+  const rendererEntryUrl = pathToFileURL(join(__dirname, '../renderer/index.html')).href;
   window.webContents.on('will-navigate', (event, url) => {
     const devUrl = process.env.ELECTRON_RENDERER_URL;
     if (devUrl && url.startsWith(devUrl)) return;
-    if (url.startsWith('file://')) return;
+    if (url === rendererEntryUrl || url.startsWith(`${rendererEntryUrl}#`) || url.startsWith(`${rendererEntryUrl}?`)) {
+      return;
+    }
     event.preventDefault();
     if (/^https?:\/\//.test(url)) void shell.openExternal(url);
   });
@@ -362,15 +366,26 @@ app.on('second-instance', () => {
 });
 
 app.on('window-all-closed', () => {
+  void mirrorHandle?.stop();
   manager?.dispose();
   if (process.platform !== 'darwin') app.quit();
 });
 
-app.on('before-quit', () => {
+let quitting = false;
+app.on('before-quit', (event) => {
+  if (quitting) return;
+  quitting = true;
+  event.preventDefault();
   closeWebPreviews();
-  void mirrorHandle?.stop();
+  const mirrorToStop = mirrorHandle;
+  const bridgeToClose = mcpBridge;
   mirrorHandle = null;
-  void mcpBridge?.close();
   mcpBridge = null;
   manager?.dispose();
+  void Promise.race([
+    Promise.allSettled([mirrorToStop?.stop(), bridgeToClose?.close()]),
+    new Promise<void>((resolve) => setTimeout(resolve, 3_000)),
+  ]).finally(() => {
+    app.exit(0);
+  });
 });

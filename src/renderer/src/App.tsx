@@ -320,7 +320,7 @@ export default function App(): React.ReactElement {
           .filter(
             (text) =>
               text.length >= 4 &&
-              !/^\d|^\d{1,2}:\d{2}|a\.m\.|p\.m\.|baterie|wi-fi|notification|^[$€£]/i.test(text),
+              !/^\d|^\d{1,2}:\d{2}|a\.m\.|p\.m\.|battery|baterie|wi-fi|notification|^[$€£]/i.test(text),
           )
           .sort((a, b) => b.length - a.length)[0]
           ?.slice(0, 60) ?? `Phone view ${sections.length + 1}`;

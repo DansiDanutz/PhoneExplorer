@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://phoneexplorerapp.vercel.app/sitemap.xml

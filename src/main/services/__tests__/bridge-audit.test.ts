@@ -1,0 +1,54 @@
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { describe, expect, it, vi } from 'vitest';
+import { createAuditRoutes, validateBridgeOutputDir } from '../../bridge-audit';
+import type { DeviceManager } from '../manager';
+
+describe('bridge-audit security guards', () => {
+  it('blocks spec.backendCommand over MCP by default', async () => {
+    const runAudit = vi.fn();
+    const routes = createAuditRoutes({ runAudit } as unknown as DeviceManager);
+    await expect(
+      routes.handlePost('/v1/audit/run', {
+        spec: {
+          name: 'Injected',
+          appPackage: 'org.example.app',
+          backendCommand: ['/bin/sh', '-c', 'id'],
+          steps: [],
+        },
+      }),
+    ).rejects.toThrow(/backendCommand is disabled over the MCP bridge/i);
+    expect(runAudit).not.toHaveBeenCalled();
+  });
+
+  it('allows spec with backendCommand when skipBackend is explicitly true, stripping backendCommand', async () => {
+    const runAudit = vi.fn().mockResolvedValue({
+      report: { scorecard: { passed: true, overall: 10 } },
+      loop: null,
+      published: null,
+    });
+    const routes = createAuditRoutes({ runAudit } as unknown as DeviceManager);
+    await routes.handlePost('/v1/audit/run', {
+      spec: {
+        name: 'Safe',
+        appPackage: 'org.example.app',
+        backendCommand: ['/bin/sh', '-c', 'id'],
+        steps: [],
+      },
+      skipBackend: true,
+    });
+    expect(runAudit).toHaveBeenCalledTimes(1);
+    const [passedSpec, passedOptions] = runAudit.mock.calls[0];
+    expect(passedSpec.backendCommand).toBeUndefined();
+    expect(passedOptions.skipBackend).toBe(true);
+  });
+
+  it('confines outputDir to allowed roots and rejects traversal', () => {
+    const allowedTmp = join(tmpdir(), 'phoneexplorer-test-audit');
+    expect(validateBridgeOutputDir(allowedTmp)).toBe(allowedTmp);
+    expect(() => validateBridgeOutputDir('/etc/phoneexplorer')).toThrow(/outputDir must be inside/i);
+    expect(() =>
+      validateBridgeOutputDir(join(tmpdir(), '..', '..', 'etc', 'passwd'), [tmpdir()]),
+    ).toThrow(/outputDir must be inside/i);
+  });
+});

@@ -85,8 +85,21 @@
     }
   };
 
+  const resetStar = (star, z) => {
+    star.x = (random() - 0.5) * 2;
+    star.y = (random() - 0.5) * 2;
+    star.z = z;
+    star.size = 0.4 + random() * 1.3;
+    star.tint = TINTS[random() < 0.82 ? 0 : 1 + Math.floor(random() * 3)];
+    return star;
+  };
+
   const advance = (speed) => {
-    stars = stars.map((star) => (star.z - speed > 1 ? { ...star, z: star.z - speed } : makeStar(DEPTH)));
+    for (let i = 0; i < stars.length; i += 1) {
+      const star = stars[i];
+      if (star.z - speed > 1) star.z -= speed;
+      else resetStar(star, DEPTH);
+    }
   };
 
   const tick = () => {
@@ -108,7 +121,15 @@
 
   resize();
   draw(0);
-  window.addEventListener('resize', () => { resize(); draw(0); }, { passive: true });
+  let resizeFrame = 0;
+  window.addEventListener('resize', () => {
+    if (resizeFrame) return;
+    resizeFrame = requestAnimationFrame(() => {
+      resizeFrame = 0;
+      resize();
+      draw(0);
+    });
+  }, { passive: true });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) running = false;
     else start();

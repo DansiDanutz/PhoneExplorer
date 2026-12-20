@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
+import { validateUrl } from './automation/flow';
 import type { CdpDiagnostics, CdpDomMetrics, CdpFailedRequest, CdpSessionLike } from './cdp-bridge';
 
 export type AuditAction =
@@ -442,6 +443,9 @@ export async function runAuditSpec(spec: AuditSpec, runtime: AuditRuntime): Prom
         switch (step.action) {
           case 'launch': {
             const pkg = step.packageId || spec.appPackage;
+            if (!/^[A-Za-z0-9_.]+$/.test(pkg)) {
+              throw new Error(`Invalid Android package name: ${pkg}`);
+            }
             await runtime.launch(pkg);
             await sleep(step.ms ?? 1500);
             if (runtime.attachCdp && (spec.cdpUrlFilter || spec.steps.some((s) => CDP_ACTIONS.has(s.action)))) {
@@ -454,6 +458,7 @@ export async function runAuditSpec(spec: AuditSpec, runtime: AuditRuntime): Prom
           case 'open_url': {
             if (!step.url) throw new Error('open_url step requires url.');
             const isHashUrl = step.url.startsWith('#');
+            if (!isHashUrl) validateUrl(step.url);
             const isHttpUrl = /^https?:\/\//i.test(step.url);
             const specUsesCdp = Boolean(
               spec.cdpUrlFilter || spec.cdpSocket || spec.steps.some((s) => CDP_ACTIONS.has(s.action)),

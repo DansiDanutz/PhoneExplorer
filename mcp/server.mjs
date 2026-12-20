@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +10,13 @@ import { automationTools, callAutomationTool } from './automation-tools.mjs';
 import { auditTools, callAuditTool } from './audit-tools.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
+let SERVER_VERSION = '0.3.1';
+try {
+  const pkg = JSON.parse(readFileSync(join(here, '..', 'package.json'), 'utf8'));
+  if (typeof pkg?.version === 'string' && pkg.version.trim()) SERVER_VERSION = pkg.version.trim();
+} catch {
+  // Bundled under Resources/mcp without parent package.json.
+}
 const bridgeCandidates = [
   process.env.PHONEEXPLORER_BRIDGE_FILE,
   process.env.PHONEEXPLORER_DATA_DIR ? join(process.env.PHONEEXPLORER_DATA_DIR, 'mcp-bridge.json') : null,
@@ -20,12 +27,23 @@ const bridgeCandidates = [
 
 let cached = null;
 
+function isPidAlive(pid) {
+  if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) return true;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error?.code === 'EPERM';
+  }
+}
+
 async function bridgeInfo() {
   for (const file of bridgeCandidates) {
     if (!existsSync(file)) continue;
     try {
       const data = JSON.parse(await readFile(file, 'utf8'));
       if (data && typeof data.port === 'number' && typeof data.token === 'string') {
+        if (!isPidAlive(data.pid)) continue;
         cached = { ...data, file };
         return cached;
       }
@@ -80,14 +98,25 @@ function errorResult(error) {
 
 const AGENT_DESKTOP_CANDIDATES = [
   process.env.AGENT_DESKTOP_BIN,
-  '/Users/davidai/.npm-global/bin/agent-desktop',
+  join(homedir(), '.npm-global', 'bin', 'agent-desktop'),
   '/opt/homebrew/bin/agent-desktop',
   '/usr/local/bin/agent-desktop',
-  join(homedir(), '.npm-global', 'bin', 'agent-desktop'),
   'agent-desktop',
 ].filter(Boolean);
 
 let desktop = null;
+
+function cleanupDesktop() {
+  const active = desktop;
+  desktop = null;
+  if (active?.child && active.child.exitCode === null && !active.child.killed) {
+    try {
+      active.child.kill('SIGTERM');
+    } catch {
+      // ignore
+    }
+  }
+}
 
 async function startAgentDesktop() {
   for (const bin of AGENT_DESKTOP_CANDIDATES) {
@@ -134,7 +163,7 @@ async function startAgentDesktop() {
       await request('initialize', {
         protocolVersion: '2025-11-25',
         capabilities: {},
-        clientInfo: { name: 'phoneexplorer-mcp', version: '0.1.0' },
+        clientInfo: { name: 'phoneexplorer-mcp', version: SERVER_VERSION },
       });
       child.stdin.write(
         JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n',
@@ -394,7 +423,7 @@ async function handle(message) {
     return {
       protocolVersion: typeof params?.protocolVersion === 'string' ? params.protocolVersion : '2024-11-05',
       capabilities: { tools: {} },
-      serverInfo: { name: 'phoneexplorer', version: '0.1.0' },
+      serverInfo: { name: 'phoneexplorer', version: SERVER_VERSION },
     };
   }
   if (method === 'server/discover') return undefined;
@@ -405,7 +434,7 @@ async function handle(message) {
       tools,
       ttlMs: 0,
       cacheScope: 'private',
-      _meta: { 'io.modelcontextprotocol/serverInfo': { name: 'phoneexplorer', version: '0.1.0' } },
+      _meta: { 'io.modelcontextprotocol/serverInfo': { name: 'phoneexplorer', version: SERVER_VERSION } },
     };
   }
   if (method === 'tools/call') {
@@ -460,5 +489,20 @@ rl.on('line', (line) => {
       );
     });
 });
+
+rl.on('close', () => {
+  cleanupDesktop();
+  process.exit(0);
+});
+
+process.once('SIGINT', () => {
+  cleanupDesktop();
+  process.exit(0);
+});
+process.once('SIGTERM', () => {
+  cleanupDesktop();
+  process.exit(0);
+});
+process.on('exit', cleanupDesktop);
 
 process.stderr.write('phoneexplorer-mcp ready\n');

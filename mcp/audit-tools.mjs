@@ -47,9 +47,9 @@ export const auditTools = [
       properties: {
         spec: {
           type: 'object',
-          description: 'AuditSpec JSON object with name, appPackage, steps, and optional cdpUrlFilter/backendCommand.',
+          description: 'AuditSpec JSON object with name, appPackage, steps, and optional cdpUrlFilter. Host backendCommand is disabled over MCP by default.',
         },
-        outputDir: { type: 'string', description: 'Optional directory to save report.json and captured PNG screenshots.' },
+        outputDir: { type: 'string', description: 'Optional directory under temp or the PhoneExplorer Artefacts folder to save report.json and captured PNG screenshots.' },
         skipBackend: { type: 'boolean' },
         saveToLibrary: {
           type: 'boolean',
@@ -71,7 +71,7 @@ export const auditTools = [
       required: ['spec'],
       additionalProperties: false,
     },
-    annotations: SAFE_ACTION,
+    annotations: ACTION,
   },
   {
     name: 'phone_audit_latest',

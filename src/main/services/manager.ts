@@ -1,7 +1,7 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { promises as fs } from 'node:fs';
+import { existsSync, promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, delimiter, join } from 'node:path';
 import { app, dialog, nativeImage, shell, type BrowserWindow } from 'electron';
 import QRCode from 'qrcode';
 import {
@@ -216,6 +216,20 @@ export interface ManagerOptions {
   broadcast: (event: ServerEvent) => void;
 }
 
+function resolveFfmpegBinary(): string {
+  const env = process.env.PHONEEXPLORER_FFMPEG?.trim();
+  if (env && existsSync(env)) return env;
+  for (const candidate of ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/usr/bin/ffmpeg']) {
+    if (existsSync(candidate)) return candidate;
+  }
+  const name = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
+  for (const dir of (process.env.PATH ?? '').split(delimiter).filter(Boolean)) {
+    const candidate = join(dir, name);
+    if (existsSync(candidate)) return candidate;
+  }
+  return 'ffmpeg';
+}
+
 function dayFolder(date = new Date()): string {
   return [
     date.getFullYear(),
@@ -284,6 +298,8 @@ export class DeviceManager {
   private readonly artemis = new ArtemisClient();
   private readonly artemisHelper: ArtemisHelperClient;
   private readonly artemisBusySerials = new Set<string>();
+  private readonly thumbnailCache = new Map<string, { width: number; height: number; thumbnail: string }>();
+  private indexQueue: Promise<void> = Promise.resolve();
 
   constructor(private readonly options: ManagerOptions) {
     this.adb = new AdbClient(() => this.settings.adbPath);
@@ -305,6 +321,9 @@ export class DeviceManager {
       await this.selectDevice(`demo-${this.settings.demoPlatform}`);
     }
     this.emitState();
+    for (const timer of [this.engineTimer, this.pollTimer, this.installedTimer]) {
+      if (timer) clearInterval(timer);
+    }
     this.engineTimer = setInterval(() => void this.engineTick(), 120);
     this.pollTimer = setInterval(() => void this.refreshDevices(), 9000);
     this.installedTimer = setInterval(() => void this.pollInstalled(), 6000);
@@ -312,6 +331,16 @@ export class DeviceManager {
   }
 
   dispose(): void {
+    const rec = this.phoneRecording;
+    this.phoneRecording = null;
+    if (rec) {
+      clearInterval(rec.timer);
+      try {
+        if (!rec.child.killed) rec.child.kill('SIGINT');
+      } catch {
+        // ignore
+      }
+    }
     void this.androidControl?.stop();
     this.androidControl = null;
     this.artemis.dispose();
@@ -675,7 +704,9 @@ export class DeviceManager {
   }
 
   async refreshDevices(options: { initial?: boolean } = {}): Promise<AppState> {
-    const previousRealCount = this.devices.filter((device) => !device.isDemo).length;
+    const hadOnlinePhone = this.devices.some(
+      (device) => !device.isDemo && device.status === 'online',
+    );
     const previousActive = this.activeId;
     const real: DeviceInfo[] = [];
 
@@ -797,7 +828,7 @@ export class DeviceManager {
 
     this.syncControlSession();
 
-    if (previousRealCount === 0 && real.length > 0 && previousActive?.startsWith('demo-')) {
+    if (!hadOnlinePhone && this.activeId === previousActive && previousActive?.startsWith('demo-')) {
       const first = real.find((device) => device.status === 'online');
       if (first) {
         this.log('device', `${first.name} connected`, `${first.osVersion} · ${first.connection.toUpperCase()}`);
@@ -1325,11 +1356,47 @@ export class DeviceManager {
     }
   }
 
-  private screenshotFromPath(path: string, meta: StoredScreenshot): Screenshot | null {
+  private withIndexLock<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.indexQueue.then(fn, fn);
+    this.indexQueue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
+  private screenshotFromPath(
+    path: string,
+    meta: StoredScreenshot,
+    cacheKey?: string,
+  ): Screenshot | null {
+    const cached = cacheKey ? this.thumbnailCache.get(cacheKey) : undefined;
+    if (cached) {
+      return {
+        id: meta.id,
+        name: basename(path),
+        path,
+        createdAt: meta.createdAt,
+        width: cached.width || meta.width,
+        height: cached.height || meta.height,
+        deviceName: meta.deviceName,
+        platform: meta.platform,
+        thumbnail: cached.thumbnail,
+        caption: meta.caption,
+        group: meta.group,
+      };
+    }
     const image = nativeImage.createFromPath(path);
     if (image.isEmpty()) return null;
     const size = image.getSize();
     const thumbnail = image.resize({ width: 180, quality: 'good' }).toDataURL();
+    if (cacheKey) {
+      if (this.thumbnailCache.size >= 400) {
+        const oldestKey = this.thumbnailCache.keys().next().value;
+        if (oldestKey) this.thumbnailCache.delete(oldestKey);
+      }
+      this.thumbnailCache.set(cacheKey, { width: size.width, height: size.height, thumbnail });
+    }
     return {
       id: meta.id,
       name: basename(path),
@@ -1385,7 +1452,8 @@ export class DeviceManager {
         deviceName: 'Phone screen',
         platform: null,
       };
-      const shot = this.screenshotFromPath(file.path, meta);
+      const cacheKey = `${file.path}:${file.stat.mtimeMs}:${file.stat.size}`;
+      const shot = this.screenshotFromPath(file.path, meta, cacheKey);
       if (shot) shots.push(shot);
     }
     shots.sort((a, b) => b.createdAt - a.createdAt);
@@ -1547,9 +1615,10 @@ export class DeviceManager {
     const dir = join(await this.ensureRecordingDir(), `frames-${Date.now()}`);
     await fs.mkdir(dir, { recursive: true });
     const output = join(dir, 'frame-%03d.jpg');
+    const ffmpegBin = resolveFfmpegBinary();
     const run = (args: string[]): Promise<void> =>
       new Promise((resolve, reject) => {
-        execFile('/opt/homebrew/bin/ffmpeg', args, { timeout: 120_000, maxBuffer: 16 * 1024 * 1024 }, (error, _stdout, stderr) => {
+        execFile(ffmpegBin, args, { timeout: 120_000, maxBuffer: 16 * 1024 * 1024 }, (error, _stdout, stderr) => {
           if (error) reject(new Error(stderr.trim() || error.message));
           else resolve();
         });
@@ -2051,9 +2120,14 @@ export class DeviceManager {
       throw new Error('Select a connected Android phone to inspect its UI.');
     }
     if (device.isDemo) throw new Error('The UI walkthrough needs a real Android phone.');
-    const remote = '/sdcard/phoneexplorer-window.xml';
+    const remote = `/sdcard/phoneexplorer-window-${Date.now()}.xml`;
     await this.adb.text(device.serial, ['shell', 'uiautomator', 'dump', remote], 20_000);
-    const xml = await this.adb.text(device.serial, ['exec-out', 'cat', remote], 20_000);
+    let xml: string;
+    try {
+      xml = await this.adb.text(device.serial, ['exec-out', 'cat', remote], 20_000);
+    } finally {
+      void this.adb.text(device.serial, ['shell', 'rm', '-f', remote], 5_000).catch(() => undefined);
+    }
     const resolution = device.resolution ?? this.frameSize;
     if (!resolution) throw new Error('The phone did not report its resolution.');
     const nodes: PhoneUiNode[] = [];
@@ -2268,11 +2342,13 @@ export class DeviceManager {
       caption: request.caption?.trim() || undefined,
       group: request.group?.trim() || undefined,
     };
-    const index = await this.readScreenshotIndex(root);
-    await this.writeScreenshotIndex(root, [
-      meta,
-      ...index.items.filter((item) => item.id !== id),
-    ]);
+    await this.withIndexLock(async () => {
+      const index = await this.readScreenshotIndex(root);
+      await this.writeScreenshotIndex(root, [
+        meta,
+        ...index.items.filter((item) => item.id !== id),
+      ]);
+    });
     if (!request.quiet) {
       this.log('success', 'Screenshot saved', path);
       this.toast('success', 'Screenshot saved', path);
@@ -2298,9 +2374,14 @@ export class DeviceManager {
   async deleteScreenshot(id: string): Promise<void> {
     const path = await this.screenshotPath(id);
     await fs.unlink(path);
+    for (const key of this.thumbnailCache.keys()) {
+      if (key.startsWith(`${path}:`)) this.thumbnailCache.delete(key);
+    }
     const root = await this.ensureScreenshotDir();
-    const index = await this.readScreenshotIndex(root);
-    await this.writeScreenshotIndex(root, index.items.filter((item) => item.id !== id));
+    await this.withIndexLock(async () => {
+      const index = await this.readScreenshotIndex(root);
+      await this.writeScreenshotIndex(root, index.items.filter((item) => item.id !== id));
+    });
     this.log('info', 'Screenshot deleted', path);
   }
 
