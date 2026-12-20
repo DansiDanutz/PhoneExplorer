@@ -219,3 +219,33 @@ This in-flight pass already addresses several items found during the audit: ARTE
 - **F1 release build:** rebuilt, notarized and reinstalled as v0.3.2 from a clean commit — see the release section below.
 - **Product decisions left to the owner:** star gate still locks the README download at 100 stars with 1 star on the repo; PR #18 (v0.4.0) is unmerged; `site/web/assets/film.mp4` (20 MB) and other tracked media keep the repo at ~51 MB; six stale local branches remain.
 - **Optional:** raise coverage for `manager.ts` orchestration paths and the renderer (no DOM test environment yet); add a Windows CI job when the Android path is exercised on Windows.
+
+### Release build v0.3.2 (F1)
+
+Built from clean commit `a36454f` on `fix/audit-hardening` with `npm run dist` and the App Store Connect API key in `~/.appstoreconnect/private_keys/AuthKey_SURKZA5LNZ.p8` (key id `SURKZA5LNZ`, team `3RUJZ24Y76`).
+
+| Check | Result |
+|---|---|
+| `electron-builder` | 26.18.1, identity `Developer ID Application: Dan Semenescu (3RUJZ24Y76)`, hardened runtime |
+| Notarization (app) | "notarization successful", ticketed in the app bundle |
+| `spctl -a -vv PhoneExplorer.app` | **accepted**, `source=Notarized Developer ID` |
+| `codesign --verify --deep --strict` | valid on disk, satisfies its Designated Requirement |
+| `xcrun stapler validate PhoneExplorer.app` | valid |
+| DMG `dist/PhoneExplorer-0.3.2-arm64.dmg` | signed with Developer ID, notarized (`Accepted`), stapled, `spctl -a -t open` **accepted** |
+| `CFBundleShortVersionString` | `0.3.2` |
+| `NSAppTransportSecurity` | `NSAllowsArbitraryLoads=false`, `NSAllowsArbitraryLoadsInWebContent=true`, `NSAllowsLocalNetworking=true` |
+| `app.asar` | sha256 `1dd7aed3…dae0`; installed copy identical; bundled `mcp/package.json` = `0.3.2` |
+| Installed `/Users/davidai/Applications/PhoneExplorer.app` | 0.3.2, launched, notarized |
+| Live bridge from the installed app | `401` without token, `200` with token (`{"version":"0.3.2"}`), unknown POST → `404` |
+| Packaged `--demo --screenshot` | renders correctly (demo lab, "BRIDGE ONLINE", SM-S926B detected) |
+| Artifacts | DMG 127 MB (sha256 `7dbfd3c1…9389`), zip 122 MB (sha256 `ec6f6603…a301`) |
+
+Notes:
+
+- electron-builder notarizes and staples the `.app` but not the DMG; `scripts/notarize-dmg.sh` (`npm run notarize:dmg`, commit `04e8b1a`) signs, notarizes and staples the DMG with the same `APPLE_*` env vars for future releases.
+- The old 0.3.1 install (built from the dirty tree) and the dirty 0.3.1 build are archived under `dist/archive/`; `dist/usb-local/rollback-030` (0.3.0, notarized) is kept as a rollback; the stale 0.2.0 `dist/mac-arm64` was replaced by the 0.3.2 build.
+- The only commit after the build commit is `04e8b1a` (README, `scripts/notarize-dmg.sh`, a `notarize:dmg` npm script stripped from the packaged `package.json`), so the shipped code is exactly `a36454f`.
+
+### Final status
+
+All P1/P2 findings and the actionable P3 items are fixed and verified on the final tree (`npm run lint` clean, `npm run typecheck` clean, 25 test files / 177 tests, build, all six E2E suites + web preview with the real phone attached, audit CLI, MCP server, `npm audit --omit=dev` = 0, links, notarized app and DMG installed). Open items are product decisions only: the 100-star download gate (repo has 1 star), unmerged PR #18 (v0.4.0), tracked film media, and stale local branches.
