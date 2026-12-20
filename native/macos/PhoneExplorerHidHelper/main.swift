@@ -106,12 +106,34 @@ private func radioStateName(_ state: CBManagerState) -> String {
   }
 }
 
+// A connection lasts from its first subscription to its last unsubscribe.
+// Eligibility changes whenever a second phone joins or leaves.
+struct HidSessions {
+  private(set) var sessions = [String: String]()
+  private(set) var epoch = UUID().uuidString
+
+  mutating func update(_ connected: Set<UUID>) {
+    let ids = Set(connected.map { $0.uuidString })
+    guard ids != Set(sessions.keys) else { return }
+    epoch = UUID().uuidString
+    sessions = sessions.filter { ids.contains($0.key) }
+    for id in ids where sessions[id] == nil { sessions[id] = UUID().uuidString }
+  }
+
+  func allows(central: String, session: String, epoch: String, cleanup: Bool, data: Data) -> Bool {
+    guard sessions[central] == session else { return false }
+    if cleanup { return !data.isEmpty && data.allSatisfy { $0 == 0 } }
+    return sessions.count == 1 && self.epoch == epoch
+  }
+}
+
 final class HidPeripheralController: NSObject, CBPeripheralManagerDelegate {
   private let queue = DispatchQueue(label: "com.phoneexplorer.blehid")
   private var peripheral: CBPeripheralManager?
   private var deviceName = "PhoneExplorer"
   private var wantsAdvertising = false
   private var servicesAdded = false
+  private var connections = HidSessions()
   private var subscriptions = [UUID: Set<ObjectIdentifier>]()
 
   private var mouseReportChar: CBMutableCharacteristic?
@@ -143,26 +165,25 @@ final class HidPeripheralController: NSObject, CBPeripheralManagerDelegate {
       }
     case "hid":
       let ticket = (json["ticket"] as? NSNumber)?.intValue ?? 0
-      let expectedCentral = json["central"] as? String
+      let expectedCentral = json["central"] as? String ?? ""
+      let session = json["session"] as? String ?? ""
+      let epoch = json["epoch"] as? String ?? ""
+      let cleanup = json["cleanup"] as? Bool ?? false
       let reportId = (json["report"] as? NSNumber)?.intValue ?? 1
       guard let b64 = json["data"] as? String, let payload = Data(base64Encoded: b64) else {
         emitJson(["event": "ack", "ticket": ticket, "ok": false, "error": "Invalid base64 payload"])
         return
       }
       queue.async {
-        let ok = expectedCentral == self.soleCentral && self.sendReport(reportId: reportId, data: payload)
+        let ok = self.connections.allows(central: expectedCentral, session: session, epoch: epoch,
+                                         cleanup: cleanup, data: payload)
+          && self.sendReport(reportId: reportId, data: payload, centralID: expectedCentral)
         emitJson(["event": "ack", "ticket": ticket, "ok": ok])
       }
     case "state":
       queue.async {
         let state = self.peripheral.map { radioStateName($0.state) } ?? "uninitialized"
-        emitJson([
-          "event": "ready",
-          "radio": state,
-          "advertising": self.peripheral?.isAdvertising ?? false,
-          "subscribers": self.subscriptions.count,
-          "central": self.soleCentral,
-        ])
+        self.emitReady(radio: state)
       }
     case "stop":
       queue.async {
@@ -273,7 +294,18 @@ final class HidPeripheralController: NSObject, CBPeripheralManagerDelegate {
     subscriptions.count == 1 ? subscriptions.keys.first?.uuidString ?? "" : ""
   }
 
-  private func sendReport(reportId: Int, data: Data) -> Bool {
+  private func emitReady(radio: String? = nil) {
+    connections.update(Set(subscriptions.keys))
+    var message: [String: Any] = [
+      "event": "ready", "central": soleCentral, "subscribers": subscriptions.count,
+      "sessions": connections.sessions, "epoch": connections.epoch,
+      "advertising": peripheral?.isAdvertising ?? false,
+    ]
+    if let radio { message["radio"] = radio }
+    emitJson(message)
+  }
+
+  private func sendReport(reportId: Int, data: Data, centralID: String) -> Bool {
     guard let pm = peripheral, pm.state == .poweredOn else { return false }
     let char: CBMutableCharacteristic?
     switch reportId {
@@ -282,8 +314,9 @@ final class HidPeripheralController: NSObject, CBPeripheralManagerDelegate {
     case 3: char = consumerReportChar
     default: return false
     }
-    guard let target = char, subscriptions.count == 1,
-          let central = target.subscribedCentrals?.first(where: { $0.identifier.uuidString == soleCentral }) else { return false }
+    guard let target = char, let id = UUID(uuidString: centralID),
+          subscriptions[id]?.contains(ObjectIdentifier(target)) == true,
+          let central = target.subscribedCentrals?.first(where: { $0.identifier.uuidString == centralID }) else { return false }
     return pm.updateValue(data, for: target, onSubscribedCentrals: [central])
   }
 
@@ -295,7 +328,7 @@ final class HidPeripheralController: NSObject, CBPeripheralManagerDelegate {
     } else {
       subscriptions.removeAll()
       servicesAdded = false
-      emitJson(["event": "ready", "subscribers": 0, "central": ""])
+      emitReady()
     }
   }
 
@@ -309,13 +342,13 @@ final class HidPeripheralController: NSObject, CBPeripheralManagerDelegate {
 
   func peripheralManager(_ peripheral: CBPeripheralManager, central: CBCentral, didSubscribeTo characteristic: CBCharacteristic) {
     subscriptions[central.identifier, default: []].insert(ObjectIdentifier(characteristic))
-    emitJson(["event": "ready", "subscribers": subscriptions.count, "central": soleCentral])
+    emitReady()
   }
 
   func peripheralManager(_ peripheral: CBPeripheralManager, central: CBCentral, didUnsubscribeFrom characteristic: CBCharacteristic) {
     subscriptions[central.identifier]?.remove(ObjectIdentifier(characteristic))
     if subscriptions[central.identifier]?.isEmpty == true { subscriptions.removeValue(forKey: central.identifier) }
-    emitJson(["event": "ready", "subscribers": subscriptions.count, "central": soleCentral])
+    emitReady()
   }
 
   func peripheralManager(_ peripheral: CBPeripheralManager, didReceiveRead request: CBATTRequest) {
@@ -349,6 +382,23 @@ if args.contains("--version") {
   exit(0)
 }
 if args.contains("--self-test") {
+  var connections = HidSessions()
+  let a = UUID(), b = UUID()
+  connections.update([a])
+  let original = connections.sessions[a.uuidString]!
+  let originalEpoch = connections.epoch
+  func permitted(_ cleanup: Bool, _ byte: UInt8) -> Bool {
+    connections.allows(central: a.uuidString, session: original, epoch: originalEpoch,
+                       cleanup: cleanup, data: Data([byte]))
+  }
+  guard permitted(false, 1) else { exit(1) }
+  connections.update([a, b])
+  guard !permitted(false, 1), !permitted(true, 1), permitted(true, 0) else { exit(1) }
+  connections.update([a])
+  guard !permitted(false, 1), permitted(true, 0) else { exit(1) }
+  connections.update([])
+  connections.update([a])
+  guard !permitted(false, 1), !permitted(true, 0) else { exit(1) }
   emitJson([
     "ok": true,
     "version": helperVersion,

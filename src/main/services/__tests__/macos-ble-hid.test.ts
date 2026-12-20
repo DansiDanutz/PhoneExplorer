@@ -73,7 +73,7 @@ rl.on('line', (line) => {
     console.log(JSON.stringify({ event: 'radio', state: 'poweredOn' }));
   } else if (msg.op === 'accept') {
     console.log(JSON.stringify({ event: 'advertising', active: Boolean(msg.on) }));
-    console.log(JSON.stringify({ event: 'ready', subscribers: 1, central: 'A' }));
+    console.log(JSON.stringify({ event: 'ready', subscribers: 1, central: 'A', sessions: { A: 'first' }, epoch: 'one' }));
   } else if (msg.op === 'hid') {
     const data = Buffer.from(msg.data, 'base64');
     const reject = msg.report === 1 && (data[3] !== 0 || (!rejected && data[0] && data[1]));
@@ -123,7 +123,9 @@ rl.on('line', (line) => {
 
   it('drops queued input when the same central reconnects before acknowledgement', async () => {
     const script = `
-      const ready = subscribers => console.log(JSON.stringify({ event: 'ready', central: 'A', subscribers }));
+      let generation = 0;
+      const ready = subscribers => console.log(JSON.stringify({ event: 'ready', central: 'A', subscribers,
+        epoch: String(++generation), sessions: subscribers ? { A: String(generation) } : {} }));
       require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
         const msg = JSON.parse(line);
         if (msg.op === 'accept') ready(1);
@@ -144,6 +146,41 @@ rl.on('line', (line) => {
     } finally {
       await svc.stop();
     }
+  });
+
+  it.each([false, true])('sends cleanup only to the same connection (replaced=%s)', async (replaced) => {
+    const dir = await fs.mkdtemp(join(tmpdir(), 'pe-ble-sessions-'));
+    tempDirs.push(dir);
+    const log = join(dir, 'reports');
+    const script = `
+      const ready = (sessions, epoch) => console.log(JSON.stringify({
+        event: 'ready', central: 'A', subscribers: Object.keys(sessions).length, sessions, epoch,
+      }));
+      require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+        const msg = JSON.parse(line);
+        if (msg.op === 'accept') ready({ A: 'first' }, 'one');
+        if (msg.op === 'hid') {
+          require('node:fs').appendFileSync(${JSON.stringify(log)}, line + '\\n');
+          if (msg.ticket === 1) {
+            ready({ A: 'first', B: 'other' }, 'two');
+            ready({ A: ${replaced ? "'replacement'" : "'first'"} }, 'three');
+          }
+          console.log(JSON.stringify({ event: 'ack', ticket: msg.ticket, ok: true }));
+        }
+        if (msg.op === 'stop') process.exit(0);
+      });
+    `;
+    const svc = new MacosBleHidService({ helperPath: process.execPath, helperArgs: ['-e', script] });
+    try {
+      await svc.start();
+      const hold = svc.press('home');
+      if (replaced) await expect(hold).rejects.toThrow(/changed/);
+      else await hold;
+      const reports = (await fs.readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+      expect(reports).toHaveLength(replaced ? 1 : 2);
+      expect(reports[0]).toMatchObject({ central: 'A', session: 'first', epoch: 'one', cleanup: false });
+      if (!replaced) expect(reports[1]).toMatchObject({ session: 'first', cleanup: true, data: 'AA==' });
+    } finally { await svc.stop(); }
   });
 
   it('rejects startup of an unexecutable helper', async () => {
