@@ -66,6 +66,8 @@ try {
   const before = await page.evaluate(() => window.phone.getState());
   if (!before.devices.some(d => d.id === 'android:FAKE123' && d.status === 'unauthorized'))
     throw new Error('Expected USB authorization prompt ' + JSON.stringify(before.devices.map(d => [d.id,d.status])));
+  if (before.activeDeviceId !== 'demo-android')
+    throw new Error('Expected the Android demo before USB approval, got ' + before.activeDeviceId);
   await writeFile(env.FAKE_ADB_AUTH, 'approved');
   const after = await page.evaluate(() => window.phone.refresh());
   if (after.activeDeviceId !== 'android:FAKE123')
