@@ -12,8 +12,8 @@ const logFile = join(root, '.data', `fake-adb-${runId}.jsonl`);
 const marker = join(root, '.data', `fake-installed-${runId}`);
 
 await mkdir(shots, { recursive: true });
-writeFakeScreen(join(root, '.data', 'fake-screen.png'));
 await mkdir(dataDir, { recursive: true });
+writeFakeScreen(join(root, '.data', 'fake-screen.png'));
 await rm(logFile, { force: true });
 await rm(marker, { force: true });
 await writeFile(
@@ -36,6 +36,8 @@ const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
 env.PHONEEXPLORER_E2E = '1';
 env.PHONEEXPLORER_DATA_DIR = dataDir;
+env.PHONEEXPLORER_DISABLE_IOS = '1';
+env.FAKE_ADB_AUTH = join(dataDir, 'authorized');
 env.FAKE_ADB_LOG = logFile;
 env.FAKE_ADB_MARKER = marker;
 env.FAKE_ADB_SCREEN = join(root, '.data', 'fake-screen.png');
@@ -60,6 +62,16 @@ try {
     if (m.type() === 'error') console.log('[renderer]', m.text());
   });
   await page.waitForSelector('.app', { timeout: 30_000 });
+  await page.getByText("Unauthorized Android", { exact: true }).first().waitFor({ timeout: 25_000 });
+  const before = await page.evaluate(() => window.phone.getState());
+  if (!before.devices.some(d => d.id === 'android:FAKE123' && d.status === 'unauthorized'))
+    throw new Error('Expected USB authorization prompt ' + JSON.stringify(before.devices.map(d => [d.id,d.status])));
+  if (before.activeDeviceId !== 'demo-android')
+    throw new Error('Expected the Android demo before USB approval, got ' + before.activeDeviceId);
+  await writeFile(env.FAKE_ADB_AUTH, 'approved');
+  const after = await page.evaluate(() => window.phone.refresh());
+  if (after.activeDeviceId !== 'android:FAKE123')
+    throw new Error('Demo remained active after USB authorization: ' + after.activeDeviceId);
   await page.waitForTimeout(4500);
   const diagnostic = await page.evaluate(async () => {
     const s = await window.phone.getState();

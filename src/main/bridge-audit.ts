@@ -5,6 +5,11 @@ import type {
   SafetyMode,
   VisionProvider,
 } from '../shared/types';
+import { existsSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative, resolve } from 'node:path';
+import { BridgeRequestError } from './bridge-errors';
+import { defaultArtefactRoot } from './services/audit-library';
 import type { AuditSpec } from './services/audit-runner';
 import type { DeviceManager } from './services/manager';
 
@@ -31,7 +36,7 @@ export const AUDIT_POST_PATHS = new Set([
 
 function text(value: unknown, field: string, max = 500): string {
   if (typeof value !== 'string' || value.trim().length === 0) {
-    throw new Error(`${field} must be a non-empty string.`);
+    throw new BridgeRequestError(`${field} must be a non-empty string.`);
   }
   return value.trim().slice(0, max);
 }
@@ -43,15 +48,67 @@ function optionalText(value: unknown, max: number): string | undefined {
 function optionalNumber(value: unknown, field: string, min: number, max: number): number | undefined {
   if (value === undefined || value === null) return undefined;
   if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) {
-    throw new Error(`${field} must be a number between ${min} and ${max}.`);
+    throw new BridgeRequestError(`${field} must be a number between ${min} and ${max}.`);
   }
   return value;
 }
 
 function optionalBoolean(value: unknown, field: string, fallback: boolean): boolean {
   if (value === undefined || value === null) return fallback;
-  if (typeof value !== 'boolean') throw new Error(`${field} must be a boolean.`);
+  if (typeof value !== 'boolean') throw new BridgeRequestError(`${field} must be a boolean.`);
   return value;
+}
+
+function canonicalizePath(targetPath: string): string {
+  let current = resolve(targetPath);
+  const missing: string[] = [];
+  while (!existsSync(current)) {
+    const parent = dirname(current);
+    if (parent === current) break;
+    missing.unshift(current.slice(parent.length).replace(/^[/\\]+/, ''));
+    current = parent;
+  }
+  const realBase = existsSync(current) ? realpathSync(current) : current;
+  return missing.length > 0 ? join(realBase, ...missing) : realBase;
+}
+
+export function validateBridgeOutputDir(
+  rawDir: string | undefined,
+  allowedRoots: string[] = [tmpdir(), defaultArtefactRoot()],
+): string | undefined {
+  if (!rawDir) return undefined;
+  const canonicalTarget = canonicalizePath(rawDir);
+  const insideAllowed = allowedRoots.some((root) => {
+    const canonicalRoot = canonicalizePath(root);
+    const rel = relative(canonicalRoot, canonicalTarget);
+    return rel === '' || (!rel.startsWith('..') && !rel.startsWith('/') && !/^[A-Za-z]:/.test(rel));
+  });
+  if (!insideAllowed) {
+    throw new BridgeRequestError(
+      'outputDir must be inside the system temp directory or the PhoneExplorer Artefacts folder.',
+    );
+  }
+  return canonicalTarget;
+}
+
+function bridgeSpec(spec: unknown, allowBackend: boolean, skipBackend: boolean): AuditSpec {
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec)) {
+    throw new BridgeRequestError('spec must be an AuditSpec object.');
+  }
+  const typedSpec = spec as AuditSpec;
+  if (typeof typedSpec.name !== 'string' || !Array.isArray(typedSpec.steps)) {
+    throw new BridgeRequestError('spec must include name and steps array.');
+  }
+  const hasBackendCommand =
+    Array.isArray(typedSpec.backendCommand) && typedSpec.backendCommand.length > 0;
+  if (hasBackendCommand && !skipBackend && !allowBackend) {
+    throw new BridgeRequestError(
+      'spec.backendCommand is disabled over the MCP bridge by default. Pass skipBackend: true or set PHONEEXPLORER_ALLOW_AUDIT_BACKEND=1.',
+    );
+  }
+  return allowBackend
+    ? typedSpec
+    : { ...typedSpec, backendCommand: undefined };
 }
 
 export function createAuditRoutes(manager: DeviceManager) {
@@ -76,11 +133,11 @@ export function createAuditRoutes(manager: DeviceManager) {
       if (path === '/v1/artemis/session') {
         const id = url.searchParams.get('id')?.trim() ?? '';
         if (!id) {
-          throw Object.assign(new Error('id query parameter is required.'), { statusCode: 400 });
+          throw new BridgeRequestError('id query parameter is required.');
         }
         return (await manager.artemisSession(id)) as unknown as Record<string, unknown>;
       }
-      throw new Error(`Unknown audit GET route: ${path}`);
+      throw new BridgeRequestError(`Unknown audit GET route: ${path}`, 404);
     },
 
     async handlePost(path: string, input: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -104,22 +161,22 @@ export function createAuditRoutes(manager: DeviceManager) {
         };
       }
       if (path === '/v1/audit/run') {
-        const spec = input.spec;
-        if (!spec || typeof spec !== 'object' || Array.isArray(spec)) {
-          throw new Error('spec must be an AuditSpec object.');
+        const allowBackend = process.env.PHONEEXPLORER_ALLOW_AUDIT_BACKEND === '1';
+        const skipBackend = optionalBoolean(input.skipBackend, 'skipBackend', false);
+        const safeSpec = bridgeSpec(input.spec, allowBackend, skipBackend);
+        const allowedRoots = [tmpdir(), defaultArtefactRoot()];
+        if (typeof manager.getArtefactsFolder === 'function') {
+          allowedRoots.push(await manager.getArtefactsFolder());
         }
-        const typedSpec = spec as AuditSpec;
-        if (typeof typedSpec.name !== 'string' || !Array.isArray(typedSpec.steps)) {
-          throw new Error('spec must include name and steps array.');
-        }
-        await manager.resolveTargetDevice(targetDevice);
+        const outputDir = validateBridgeOutputDir(optionalText(input.outputDir, 500), allowedRoots);
+        if (targetDevice) await manager.resolveTargetDevice(targetDevice);
         const rawLoop =
           input.loop && typeof input.loop === 'object' && !Array.isArray(input.loop)
             ? (input.loop as Record<string, unknown>)
             : undefined;
-        const res = await manager.runAudit(typedSpec, {
-          outputDir: optionalText(input.outputDir, 500),
-          skipBackend: optionalBoolean(input.skipBackend, 'skipBackend', false),
+        const res = await manager.runAudit(safeSpec, {
+          outputDir,
+          skipBackend: allowBackend ? skipBackend : true,
           saveToLibrary: optionalBoolean(input.saveToLibrary, 'saveToLibrary', true),
           loop: rawLoop
             ? {
@@ -138,24 +195,18 @@ export function createAuditRoutes(manager: DeviceManager) {
         };
       }
       if (path === '/v1/audit/parity') {
-        const spec = input.spec;
-        if (!spec || typeof spec !== 'object' || Array.isArray(spec)) {
-          throw new Error('spec must be an AuditSpec object.');
-        }
-        const typedSpec = spec as AuditSpec;
-        if (typeof typedSpec.name !== 'string' || !Array.isArray(typedSpec.steps)) {
-          throw new Error('spec must include name and steps array.');
-        }
-        const iosSpec =
-          input.iosSpec && typeof input.iosSpec === 'object' && !Array.isArray(input.iosSpec)
-            ? (input.iosSpec as AuditSpec)
-            : undefined;
+        const allowBackend = process.env.PHONEEXPLORER_ALLOW_AUDIT_BACKEND === '1';
+        const skipBackend = optionalBoolean(input.skipBackend, 'skipBackend', false);
+        const safeSpec = bridgeSpec(input.spec, allowBackend, skipBackend);
+        const iosSpec = input.iosSpec === undefined
+          ? undefined
+          : bridgeSpec(input.iosSpec, allowBackend, skipBackend);
         return (await manager.runParityAudit({
-          spec: typedSpec,
+          spec: safeSpec,
           iosSpec,
           androidDeviceId: optionalText(input.androidDeviceId, 200),
           iosDeviceId: optionalText(input.iosDeviceId, 200),
-          skipBackend: optionalBoolean(input.skipBackend, 'skipBackend', false),
+          skipBackend: !allowBackend || skipBackend,
           saveToLibrary: optionalBoolean(input.saveToLibrary, 'saveToLibrary', true),
         })) as unknown as Record<string, unknown>;
       }
@@ -199,15 +250,15 @@ export function createAuditRoutes(manager: DeviceManager) {
       if (path === '/v1/artemis/run') {
         const rawProfile = typeof input.profile === 'string' ? input.profile.trim().toLowerCase() : 'flash';
         if (rawProfile !== 'flash' && rawProfile !== 'pro') {
-          throw new Error('profile must be flash or pro.');
+          throw new BridgeRequestError('profile must be flash or pro.');
         }
         const rawVerif = optionalText(input.verificationLevel, 20)?.toLowerCase();
         if (rawVerif && !['off', 'final', 'checkpoints', 'strict'].includes(rawVerif)) {
-          throw new Error('verificationLevel must be off, final, checkpoints, or strict.');
+          throw new BridgeRequestError('verificationLevel must be off, final, checkpoints, or strict.');
         }
         const rawExplorer = optionalText(input.explorerMode, 20)?.toLowerCase();
         if (rawExplorer && !['flash', 'pro', 'ultra'].includes(rawExplorer)) {
-          throw new Error('explorerMode must be flash, pro, or ultra.');
+          throw new BridgeRequestError('explorerMode must be flash, pro, or ultra.');
         }
         await manager.resolveTargetDevice(targetDevice);
         return (await manager.artemisRun({
@@ -220,7 +271,7 @@ export function createAuditRoutes(manager: DeviceManager) {
       if (path === '/v1/artemis/stop') {
         return (await manager.artemisStop(optionalText(input.sessionId, 200))) as unknown as Record<string, unknown>;
       }
-      throw new Error(`Unknown audit POST route: ${path}`);
+      throw new BridgeRequestError(`Unknown audit POST route: ${path}`, 404);
     },
   };
 }

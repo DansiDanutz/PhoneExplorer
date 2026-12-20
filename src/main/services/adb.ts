@@ -229,6 +229,9 @@ export class AdbClient {
   }
 
   async launch(serial: string, packageId: string): Promise<string> {
+    if (!/^[A-Za-z0-9_.]+$/.test(packageId)) {
+      throw new AdbError(`Invalid Android package name: ${packageId}`);
+    }
     try {
       const out = await this.text(
         serial,

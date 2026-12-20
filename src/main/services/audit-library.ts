@@ -1,4 +1,4 @@
-import { promises as fs } from 'node:fs';
+import { promises as fs, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { AuditLoopSummary, AuditReport } from './audit-runner';
@@ -68,8 +68,21 @@ interface LibraryIndexDoc {
   items: LibraryIndexEntry[];
 }
 
+function picturesDir(): string {
+  if (process.platform === 'linux') {
+    try {
+      const conf = readFileSync(join(homedir(), '.config', 'user-dirs.dirs'), 'utf8');
+      const match = /^XDG_PICTURES_DIR="([^"]+)"/m.exec(conf);
+      if (match) return match[1].replace(/^\$HOME/, homedir());
+    } catch {
+      // No XDG user-dirs file: fall back to ~/Pictures.
+    }
+  }
+  return join(homedir(), 'Pictures');
+}
+
 export function defaultLibraryRoot(): string {
-  return process.env.PHONEEXPLORER_SCREENSHOT_DIR || join(homedir(), 'Pictures', 'PhoneExplorer');
+  return process.env.PHONEEXPLORER_SCREENSHOT_DIR || join(picturesDir(), 'PhoneExplorer');
 }
 
 export function defaultArtefactRoot(libraryRoot = defaultLibraryRoot()): string {

@@ -1,4 +1,5 @@
 import type { SafetyMode } from '../shared/types';
+import { BridgeRequestError } from './bridge-errors';
 import type { DeviceManager } from './services/manager';
 import {
   DEFAULT_MAX_SWIPES,
@@ -72,14 +73,14 @@ function bool(value: unknown): boolean {
 function boundedInt(value: unknown, field: string, min: number, max: number, fallback: number): number {
   if (value === undefined) return fallback;
   if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
-    throw new Error(`${field} must be an integer between ${min} and ${max}.`);
+    throw new BridgeRequestError(`${field} must be an integer between ${min} and ${max}.`);
   }
   return value;
 }
 
 function unit(value: unknown, field: string): number {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1) {
-    throw new Error(`${field} must be a number between 0 and 1.`);
+    throw new BridgeRequestError(`${field} must be a number between 0 and 1.`);
   }
   return value;
 }
@@ -98,7 +99,7 @@ function safetyOptions(input: Record<string, unknown>, fallbackMode: SafetyMode)
 function direction(value: unknown): Direction {
   if (value === undefined) return 'down';
   if (typeof value !== 'string' || !DIRECTIONS.has(value as Direction)) {
-    throw new Error('direction must be up, down, left or right.');
+    throw new BridgeRequestError('direction must be up, down, left or right.');
   }
   return value as Direction;
 }
@@ -123,9 +124,9 @@ export function createAutomationRoutes(manager: DeviceManager): AutomationRoutes
     }
     const state = manager.getState();
     const device = state.devices.find((item) => item.id === state.activeDeviceId);
-    if (!device) throw new Error('No phone is selected. Call phone_status, then phone_select_device.');
+    if (!device) throw new BridgeRequestError('No phone is selected. Call phone_status, then phone_select_device.', 409);
     if (!device.capabilities.input) {
-      throw new Error(`${device.name} does not accept input: ${device.hint ?? 'check the connection.'}`);
+      throw new BridgeRequestError(`${device.name} does not accept input: ${device.hint ?? 'check the connection.'}`);
     }
   };
 
@@ -218,14 +219,16 @@ export function createAutomationRoutes(manager: DeviceManager): AutomationRoutes
           boundedInt(input.maxWidth, 'maxWidth', VIEW_MIN_WIDTH, VIEW_MAX_WIDTH, VIEW_DEFAULT_WIDTH),
         );
       default:
-        throw new Error('Unknown automation endpoint.');
+        throw new BridgeRequestError('Unknown automation endpoint.', 404);
     }
   };
 
   return {
     handle(path, input) {
       if (pending > MAX_PENDING) {
-        return Promise.reject(new Error('The phone is busy with earlier automation calls. Retry shortly.'));
+        return Promise.reject(
+          new BridgeRequestError('The phone is busy with earlier automation calls. Retry shortly.', 409),
+        );
       }
       pending += 1;
       const next = queue.then(() => run(path, input)).finally(() => {

@@ -2,9 +2,9 @@
   "mcpServers": {
     "phoneexplorer": {
       "type": "stdio",
-      "command": "/opt/homebrew/bin/node",
+      "command": "node",
       "args": [
-        "/Users/davidai/Applications/PhoneExplorer.app/Contents/Resources/mcp/server.mjs"
+        "${CLAUDE_PROJECT_DIR:-.}/mcp/server.mjs"
       ],
       "env": {}
     }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AppState,
   ArtefactDocument,
@@ -14,6 +14,7 @@ import type {
   NewPhoneModel,
   PhonePlatform,
   Screenshot,
+  ScreenshotListOptions,
   ScreenshotRequest,
   Settings,
 } from '@shared/types';
@@ -59,7 +60,7 @@ export interface PhoneActions {
   getArtefact: () => Promise<ArtefactDocument | null>;
   openArtefact: () => Promise<void>;
   revealArtefact: () => Promise<void>;
-  listScreenshots: () => Promise<Screenshot[]>;
+  listScreenshots: (options?: ScreenshotListOptions) => Promise<Screenshot[]>;
   getScreenshotsFolder: () => Promise<string>;
   loadScreenshot: (id: string) => Promise<string>;
   deleteScreenshot: (id: string) => Promise<void>;
@@ -163,12 +164,17 @@ export function usePhone(): {
     return off;
   }, [pushToast]);
 
+  const previewActive = Boolean(state?.preview.active);
   useEffect(() => {
+    if (!previewActive) {
+      setFrameAge(0);
+      return undefined;
+    }
     const timer = window.setInterval(() => {
       setFrameAge(lastFrameRef.current ? Date.now() - lastFrameRef.current : 0);
     }, 500);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [previewActive]);
 
   const fail = useCallback(
     (title: string) =>
@@ -187,7 +193,8 @@ export function usePhone(): {
     }
   }, [pushToast]);
 
-  const actions: PhoneActions = {
+  const actions: PhoneActions = useMemo(
+    () => ({
     refresh: () => apply(window.phone.refresh(), 'Could not refresh devices'),
     selectDevice: async (id) => {
       setFrame(null);
@@ -297,9 +304,9 @@ export function usePhone(): {
     openArtefact: () => window.phone.openArtefact().catch(fail('Could not open Artefacts')),
     revealArtefact: () =>
       window.phone.revealArtefact().catch(fail('Could not reveal Artefacts')),
-    listScreenshots: async () => {
+    listScreenshots: async (options) => {
       try {
-        return await window.phone.listScreenshots();
+        return await window.phone.listScreenshots(options);
       } catch (error) {
         fail('Could not load screenshots')(error);
         return [];
@@ -355,7 +362,9 @@ export function usePhone(): {
     },
     clearActivity: () => window.phone.clearActivity().catch(fail('Could not clear activity')),
     toast: pushToast,
-  };
+  }),
+    [apply, fail, pushToast],
+  );
 
   return { state, frame, toasts, dismissToast, actions, frameAge };
 }

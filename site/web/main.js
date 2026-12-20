@@ -27,6 +27,24 @@
       .catch(() => { /* Offline or rate-limited: fail silently. */ });
   }
 
+  // Copy-to-clipboard for code blocks.
+  document.querySelectorAll('[data-copy]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const selector = button.getAttribute('data-copy');
+      const target = selector ? document.querySelector(selector) : null;
+      const value = target?.textContent?.trim();
+      if (!value || !navigator.clipboard) return;
+      navigator.clipboard.writeText(value).then(() => {
+        button.textContent = 'Copied';
+        button.setAttribute('data-copied', 'true');
+        window.setTimeout(() => {
+          button.textContent = 'Copy';
+          button.removeAttribute('data-copied');
+        }, 1800);
+      }).catch(() => {});
+    });
+  });
+
   // Reveal sections in 3D as they scroll into view.
   const reveals = document.querySelectorAll('.reveal-3d');
   if (reduceMotion || !('IntersectionObserver' in window)) {
@@ -41,19 +59,6 @@
     }, { threshold: 0.08, rootMargin: '0px 0px -6% 0px' });
     reveals.forEach((el) => revealer.observe(el));
   }
-
-  // Videos play only while on screen.
-  const videos = document.querySelectorAll('video[autoplay]');
-  if ('IntersectionObserver' in window) {
-    const player = new IntersectionObserver((entries) => {
-      entries.forEach(({ target, isIntersecting }) => {
-        if (isIntersecting && !reduceMotion) target.play().catch(() => {});
-        else target.pause();
-      });
-    }, { threshold: 0.25 });
-    videos.forEach((video) => player.observe(video));
-  }
-  if (reduceMotion) videos.forEach((video) => { video.removeAttribute('autoplay'); video.controls = true; });
 
   if (reduceMotion || !window.matchMedia('(pointer: fine)').matches) return;
 

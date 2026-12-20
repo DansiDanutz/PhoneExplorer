@@ -1,5 +1,6 @@
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   app,
   BrowserWindow,
@@ -17,6 +18,7 @@ import type {
   NewPhoneModel,
   PhonePlatform,
   ScreenshotRequest,
+  ScreenshotListOptions,
   ServerEvent,
   Settings,
 } from '../shared/types';
@@ -95,10 +97,13 @@ function createWindow(): BrowserWindow {
     return { action: 'deny' };
   });
 
+  const rendererEntryUrl = pathToFileURL(join(__dirname, '../renderer/index.html')).href;
   window.webContents.on('will-navigate', (event, url) => {
     const devUrl = process.env.ELECTRON_RENDERER_URL;
     if (devUrl && url.startsWith(devUrl)) return;
-    if (url.startsWith('file://')) return;
+    if (url === rendererEntryUrl || url.startsWith(`${rendererEntryUrl}#`) || url.startsWith(`${rendererEntryUrl}?`)) {
+      return;
+    }
     event.preventDefault();
     if (/^https?:\/\//.test(url)) void shell.openExternal(url);
   });
@@ -280,7 +285,9 @@ function registerIpc(instance: DeviceManager): void {
   handle('phone:ui:restart', (packageName: string) => instance.restartAndroidApp(packageName));
   handle('phone:record:start', () => instance.startPhoneRecording());
   handle('phone:record:stop', () => instance.stopPhoneRecording());
-  handle('phone:screenshot:list', () => instance.listScreenshots());
+  handle('phone:screenshot:list', (options?: ScreenshotListOptions) =>
+    instance.listScreenshots(options),
+  );
   handle('phone:screenshot:folder-path', () => instance.getScreenshotsFolder());
   handle('phone:screenshot:load', (id: string) => instance.loadScreenshot(id));
   handle('phone:screenshot:delete', (id: string) => instance.deleteScreenshot(id));
@@ -348,7 +355,10 @@ app.whenReady().then(async () => {
   }
   registerIpc(instance);
   mirrorHandle = registerMirrorIpc({ manager: instance, getWindow: () => mainWindow });
-  updates = registerUpdateIpc({ getWindow: () => mainWindow, checkOnLaunch: !isAutomation });
+  updates = registerUpdateIpc({
+    getWindow: () => mainWindow,
+    checkOnLaunch: !isAutomation && process.env.PHONEEXPLORER_DISABLE_UPDATE_CHECK !== '1',
+  });
   buildMenu();
 
   if (screenshotPath) {
@@ -379,15 +389,26 @@ app.on('second-instance', () => {
 });
 
 app.on('window-all-closed', () => {
+  void mirrorHandle?.stop();
   manager?.dispose();
   if (process.platform !== 'darwin') app.quit();
 });
 
-app.on('before-quit', () => {
+let quitting = false;
+app.on('before-quit', (event) => {
+  if (quitting) return;
+  quitting = true;
+  event.preventDefault();
   closeWebPreviews();
-  void mirrorHandle?.stop();
+  const mirrorToStop = mirrorHandle;
+  const bridgeToClose = mcpBridge;
   mirrorHandle = null;
-  void mcpBridge?.close();
   mcpBridge = null;
-  manager?.dispose();
+  manager?.dispose({ final: true });
+  void Promise.race([
+    Promise.allSettled([mirrorToStop?.stop(), bridgeToClose?.close()]),
+    new Promise<void>((resolve) => setTimeout(resolve, 3_000)),
+  ]).finally(() => {
+    app.exit(0);
+  });
 });

@@ -9,7 +9,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const dataDir = join(root, '.data', 'mcp-e2e');
 await rm(dataDir, { recursive: true, force: true });
 await mkdir(dataDir, { recursive: true });
-const env = { ...process.env, PHONEEXPLORER_E2E: '1', PHONEEXPLORER_DATA_DIR: dataDir };
+const env = { ...process.env, PHONEEXPLORER_E2E: '1', PHONEEXPLORER_DISABLE_ADB: '1', PHONEEXPLORER_DISABLE_IOS: '1', PHONEEXPLORER_DATA_DIR: dataDir };
 delete env.ELECTRON_RUN_AS_NODE;
 
 const app = await electron.launch({ args: ['.', '--no-sandbox', '--disable-gpu'], env, timeout: 60_000 });

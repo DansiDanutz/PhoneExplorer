@@ -626,6 +626,39 @@ export function SettingsSheet({
 
         <section className="settings-group">
           <div className="settings-title">
+            <Icon name="camera" size={15} />
+            Screenshot Library
+          </div>
+          <div className="setting-row">
+            <div className="setting-copy">
+              <span>Keep screenshots and recordings</span>
+              <small>Older files in the Library folder are deleted automatically.</small>
+            </div>
+            <div className="segmented" role="group" aria-label="Library retention">
+              {(
+                [
+                  [0, 'Off', 'Keep everything'],
+                  [30, '30 d', 'Delete items older than 30 days'],
+                  [90, '90 d', 'Delete items older than 90 days'],
+                  [365, '1 y', 'Delete items older than 1 year'],
+                ] as const
+              ).map(([days, label, hint]) => (
+                <button
+                  key={days}
+                  type="button"
+                  title={hint}
+                  className={Number(state.settings.libraryRetentionDays) === days ? 'is-active' : ''}
+                  onClick={() => void actions.updateSetting('libraryRetentionDays', days)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="settings-group">
+          <div className="settings-title">
             <Icon name="terminal" size={15} />
             Toolchain
           </div>

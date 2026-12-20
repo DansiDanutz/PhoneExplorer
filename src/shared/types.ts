@@ -236,6 +236,8 @@ export interface Settings {
   demoPlatform: PhonePlatform;
   reduceMotion: boolean;
   invertScroll: boolean;
+  /** 0 keeps every Library item; otherwise screenshots/recordings older than N days are deleted. */
+  libraryRetentionDays: number;
   customModels: PhoneModel[];
   defaultAndroidModelId: string;
   defaultIosModelId: string;
@@ -307,6 +309,13 @@ export interface Screenshot {
   thumbnail: string;
   caption?: string;
   group?: string;
+}
+
+export interface ScreenshotListOptions {
+  /** Number of newest entries to skip (default 0). */
+  offset?: number;
+  /** Page size, 1–400 (default 120). */
+  limit?: number;
 }
 
 export interface OcrBox {
@@ -457,7 +466,7 @@ export interface PhoneAPI {
   getArtefact(): Promise<ArtefactDocument | null>;
   openArtefact(): Promise<void>;
   revealArtefact(): Promise<void>;
-  listScreenshots(): Promise<Screenshot[]>;
+  listScreenshots(options?: ScreenshotListOptions): Promise<Screenshot[]>;
   getScreenshotsFolder(): Promise<string>;
   loadScreenshot(id: string): Promise<string>;
   deleteScreenshot(id: string): Promise<void>;

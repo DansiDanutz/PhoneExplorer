@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,15 +10,29 @@ import { automationTools, callAutomationTool } from './automation-tools.mjs';
 import { auditTools, callAuditTool } from './audit-tools.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
+const SERVER_VERSION = JSON.parse(readFileSync(join(here, 'package.json'), 'utf8')).version;
 const bridgeCandidates = [
   process.env.PHONEEXPLORER_BRIDGE_FILE,
   process.env.PHONEEXPLORER_DATA_DIR ? join(process.env.PHONEEXPLORER_DATA_DIR, 'mcp-bridge.json') : null,
+  process.env.APPDATA ? join(process.env.APPDATA, 'PhoneExplorer', 'mcp-bridge.json') : null,
   join(homedir(), 'Library', 'Application Support', 'PhoneExplorer', 'mcp-bridge.json'),
   join(homedir(), 'Library', 'Application Support', 'phoneexplorer', 'mcp-bridge.json'),
+  join(homedir(), '.config', 'PhoneExplorer', 'mcp-bridge.json'),
+  join(homedir(), '.config', 'phoneexplorer', 'mcp-bridge.json'),
   join(here, '..', '.data', 'electron-userdata', 'mcp-bridge.json'),
 ].filter(Boolean);
 
 let cached = null;
+
+function isPidAlive(pid) {
+  if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) return true;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error?.code === 'EPERM';
+  }
+}
 
 async function bridgeInfo() {
   for (const file of bridgeCandidates) {
@@ -26,6 +40,7 @@ async function bridgeInfo() {
     try {
       const data = JSON.parse(await readFile(file, 'utf8'));
       if (data && typeof data.port === 'number' && typeof data.token === 'string') {
+        if (!isPidAlive(data.pid)) continue;
         cached = { ...data, file };
         return cached;
       }
@@ -80,14 +95,25 @@ function errorResult(error) {
 
 const AGENT_DESKTOP_CANDIDATES = [
   process.env.AGENT_DESKTOP_BIN,
-  '/Users/davidai/.npm-global/bin/agent-desktop',
+  join(homedir(), '.npm-global', 'bin', 'agent-desktop'),
   '/opt/homebrew/bin/agent-desktop',
   '/usr/local/bin/agent-desktop',
-  join(homedir(), '.npm-global', 'bin', 'agent-desktop'),
   'agent-desktop',
 ].filter(Boolean);
 
 let desktop = null;
+
+function cleanupDesktop() {
+  const active = desktop;
+  desktop = null;
+  if (active?.child && active.child.exitCode === null && !active.child.killed) {
+    try {
+      active.child.kill('SIGTERM');
+    } catch {
+      // ignore
+    }
+  }
+}
 
 async function startAgentDesktop() {
   for (const bin of AGENT_DESKTOP_CANDIDATES) {
@@ -99,7 +125,6 @@ async function startAgentDesktop() {
       });
       const pending = new Map();
       let seq = 0;
-      let buffer = '';
       const rl = readline.createInterface({ input: child.stdout });
       rl.on('line', (line) => {
         try {
@@ -134,7 +159,7 @@ async function startAgentDesktop() {
       await request('initialize', {
         protocolVersion: '2025-11-25',
         capabilities: {},
-        clientInfo: { name: 'phoneexplorer-mcp', version: '0.1.0' },
+        clientInfo: { name: 'phoneexplorer-mcp', version: SERVER_VERSION },
       });
       child.stdin.write(
         JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n',
@@ -282,8 +307,15 @@ const localTools = [
   },
   {
     name: 'phone_list_screenshots',
-    description: 'List screenshots in the PhoneExplorer Library with their ids, captions, dates and paths.',
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    description: 'List screenshots in the PhoneExplorer Library with their ids, captions, dates and paths. Returns the newest page; pass offset to page through older captures.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        limit: { type: 'number', minimum: 1, maximum: 400, description: 'Page size (default 120).' },
+        offset: { type: 'number', minimum: 0, description: 'Entries to skip for the next page.' },
+      },
+      additionalProperties: false,
+    },
     annotations: { readOnlyHint: true },
   },
   {
@@ -409,7 +441,11 @@ async function callTool(name, args) {
     case 'phone_dump_ui':
       return textResult(await bridgeRequest('POST', '/v1/ui', args));
     case 'phone_list_screenshots': {
-      const payload = await bridgeRequest('GET', '/v1/screenshots');
+      const query = new URLSearchParams();
+      if (args?.limit !== undefined) query.set('limit', String(args.limit));
+      if (args?.offset !== undefined) query.set('offset', String(args.offset));
+      const suffix = query.size ? `?${query}` : '';
+      const payload = await bridgeRequest('GET', `/v1/screenshots${suffix}`);
       return textResult({
         screenshots: payload.screenshots.map(({ thumbnail: _thumbnail, ...shot }) => shot),
       });
@@ -451,7 +487,7 @@ async function handle(message) {
     return {
       protocolVersion: typeof params?.protocolVersion === 'string' ? params.protocolVersion : '2024-11-05',
       capabilities: { tools: {} },
-      serverInfo: { name: 'phoneexplorer', version: '0.4.0' },
+      serverInfo: { name: 'phoneexplorer', version: SERVER_VERSION },
     };
   }
   if (method === 'server/discover') return undefined;
@@ -462,7 +498,7 @@ async function handle(message) {
       tools,
       ttlMs: 0,
       cacheScope: 'private',
-      _meta: { 'io.modelcontextprotocol/serverInfo': { name: 'phoneexplorer', version: '0.4.0' } },
+      _meta: { 'io.modelcontextprotocol/serverInfo': { name: 'phoneexplorer', version: SERVER_VERSION } },
     };
   }
   if (method === 'tools/call') {
@@ -517,5 +553,20 @@ rl.on('line', (line) => {
       );
     });
 });
+
+rl.on('close', () => {
+  cleanupDesktop();
+  process.exit(0);
+});
+
+process.once('SIGINT', () => {
+  cleanupDesktop();
+  process.exit(0);
+});
+process.once('SIGTERM', () => {
+  cleanupDesktop();
+  process.exit(0);
+});
+process.on('exit', cleanupDesktop);
 
 process.stderr.write('phoneexplorer-mcp ready\n');

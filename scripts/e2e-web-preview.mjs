@@ -14,7 +14,7 @@ server.on('request', req => {
   if (req.url.startsWith('/metrics?')) resolveMetrics([req.url, req.headers['user-agent']]);
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-const env = { ...process.env, PHONEEXPLORER_E2E: '1', PHONEEXPLORER_DATA_DIR: await mkdtemp(join(tmpdir(), 'phone-preview-')) };
+const env = { ...process.env, PHONEEXPLORER_E2E: '1', PHONEEXPLORER_DISABLE_ADB: '1', PHONEEXPLORER_DISABLE_IOS: '1', PHONEEXPLORER_DATA_DIR: await mkdtemp(join(tmpdir(), 'phone-preview-')) };
 delete env.ELECTRON_RUN_AS_NODE;
 let app;
 try {

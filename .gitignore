@@ -21,3 +21,4 @@ build/icon.iconset/
 .build/
 .vercel
 .env*
+.claude/

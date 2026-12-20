@@ -18,6 +18,9 @@ extraResources:
     to: mcp
 electronDist: node_modules/electron/dist
 mac:
+  extraResources:
+    - from: .build/native/phoneexplorer-ble-hid
+      to: phoneexplorer-ble-hid
   category: public.app-category.developer-tools
   target:
     - dmg
@@ -26,6 +29,12 @@ mac:
   darkModeSupport: true
   hardenedRuntime: true
   gatekeeperAssess: false
+  extendInfo:
+    NSBluetoothAlwaysUsageDescription: Pair with an iPhone to send keyboard and pointer input.
+    NSAppTransportSecurity:
+      NSAllowsArbitraryLoads: false
+      NSAllowsArbitraryLoadsInWebContent: true
+      NSAllowsLocalNetworking: true
   entitlements: config/entitlements.mac.plist
   entitlementsInherit: config/entitlements.mac.plist
   # Notarizes when APPLE_API_KEY, APPLE_API_KEY_ID and APPLE_API_ISSUER are set.
